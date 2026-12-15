@@ -1,34 +1,28 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Stratified Licensing Policy (`TesseraSyn`)
+# TesseraSyn Stratified Licensing Policy
 
-TesseraSyn mirrors the stratified open-source and open-hardware licensing model established in `OpenStrata`, aligning legal boundaries with physical and architectural layers so that contracts and generic core abstractions remain maximally permissive while DSP kernels, runtime targets, and physical hardware/RTL retain file-level reciprocity.
+TesseraSyn adopts the same three-tier stratified open-source licensing model used in `OpenStrata`, enforced machine-readably via [`REUSE.toml`](REUSE.toml).
 
-## 1. License-to-Layer Matrix
+## 1. Stratified License Matrix
 
 | License (SPDX Identifier) | Scope / Directories | Engineering Rationale | Canonical Text URL |
 | :--- | :--- | :--- | :--- |
-| **`MPL-2.0`** *(Primary Software & DSP License)* | `crates/synth-resampler/`, `crates/synth-engine-*`, `crates/synth-fx-spatial/`, `crates/synth-neural-ctrl/`, `targets/` (`esp32p4-idf`, `moto-g8-rav`, `host-sim`, `linux-sbc`, `stm32-embassy`, `sharc-cces`, `desktop-plugin`), `sim/cocotb/`, `sim/oracles/` | File-level weak copyleft: modifications to TesseraSyn's DSP synthesis engines, platform adapters, and verification oracles must be shared under `MPL-2.0`, while remaining compatible with `Apache-2.0` and `GPL-3.0` Larger Works. | `https://www.mozilla.org/en-US/MPL/2.0/` |
-| **`CERN-OHL-W-2.0`** *(Primary Hardware & Gateware License)* | `hardware/` (schematics, KiCad PCB, BOM, TDM backplane), `rtl/` (`rtl/core/`, `rtl/bridges/`, `rtl/targets/*`, `.core` manifests), `sim/formal/` | CERN Open Hardware Licence v2 (Weakly Reciprocal): designed specifically for physical electronics and synthesizable HDL/RTL; requires sharing modifications to covered gateware/hardware files while permitting integration alongside permissive blocks. | `https://cern-ohl.web.cern.ch/` |
-| **`Apache-2.0`** *(Contracts, Core Traits, Generic Drivers & Docs)* | `spec/` (JSON Schemas, Protobuf, SystemRDL 2.0), `crates/synth-contract/`, `crates/synth-core/`, `crates/driver-*`, `docs/`, root governance files (`README.md`, `LEGAL.md`, `LICENSING.md`, `CONTRIBUTING.md`, `REUSE.toml`, `NOTICE`) | Permissive with explicit patent grant/retaliation, `NOTICE` attribution retention, and trademark clarity; enables third parties to build compatible plug-and-play synthesis engines, FPGA slot shells, and host UIs without license friction. | `https://www.apache.org/licenses/LICENSE-2.0` |
+| **`Apache-2.0`** | `spec/`, `docs/`, `README.md`, `LEGAL.md`, `LICENSING.md`, `CONTRIBUTING.md`, `REUSE.toml`, `NOTICE`, `.github/`, `crates/synth-contract/`, `crates/synth-core/`, `crates/driver-fpga-accel/`, `crates/driver-fpga-classic-shell/` | Permissive adoption of machine-checkable contracts, core orchestration traits, and hardware-agnostic bus drivers across open and commercial ecosystems, with explicit patent grant. | https://spdx.org/licenses/Apache-2.0.html |
+| **`MPL-2.0`** | `crates/synth-dsp/`, `crates/synth-resampler/`, `crates/synth-fx-spatial/`, `crates/synth-neural-ctrl/`, `targets/`, `sim/cocotb/`, `sim/oracles/` | File-level weak copyleft: improvements to DSP engines, resamplers, spatial/dynamics kernels, and board firmware remain open while allowing clean linking into larger applications without viral propagation. | https://spdx.org/licenses/MPL-2.0.html |
+| **`CERN-OHL-W-2.0`** | `rtl/`, `hardware/`, `sim/formal/` | Weakly reciprocal open-hardware license specifically drafted for synthesizable RTL gateware, FPGA shells, PCB schematics, and formal hardware assertions. | https://spdx.org/licenses/CERN-OHL-W-2.0.html |
 
-## 2. SPDX File Header Convention
+## 2. Dependency Direction & License Hygiene Rules
 
-Every source, schema, RTL, and documentation file must carry an explicit `SPDX-License-Identifier` matching `REUSE.toml`:
+1. **No Reverse Copyleft Contamination:** `Apache-2.0` crates (`synth-contract`, `synth-core`, `driver-*`) MUST NOT depend directly on `MPL-2.0` crates (`synth-dsp`, `synth-resampler`, `synth-fx-spatial`, `synth-neural-ctrl`). Composition happens strictly in `targets/` (or higher-level integration crates) via trait injection.
+2. **Clean-Room Provenance (No GPL/AGPL Code Copying):** Studying mathematical equations from peer-reviewed papers (IEEE, DAFx, JAES, JASA, arXiv) is encouraged, but copying source code from GPL/AGPL synthesizers or proprietary reverse-engineered dumps is strictly prohibited.
+3. **Permissive Reference Libraries Allowed for Study/Reuse:** Clean-room adaptation or dependency on compatible permissive crates/libraries (e.g., `Apache-2.0`, `MIT`, `BSD-3-Clause`, `BSL-1.0` such as `rtfft-rs`, `TimeLessFFT`, `rtconv-simd`, `fearless_simd`, `chowdsp_wdf` equations, SLEEF papers) must be recorded in [`NOTICE`](NOTICE).
 
-* **Contracts, Core Traits, Drivers & Docs (`Apache-2.0`):**
-  * Rust / C / SystemRDL / Protobuf: `// SPDX-License-Identifier: Apache-2.0`
-  * Markdown / HTML: `<!-- SPDX-License-Identifier: Apache-2.0 -->`
-  * JSON / TOML / YAML: governed by `REUSE.toml`
-* **DSP Engines, Targets & Oracles (`MPL-2.0`):**
-  * Rust / C / C++: `// SPDX-License-Identifier: MPL-2.0`
-  * Python / Julia / Shell: `# SPDX-License-Identifier: MPL-2.0`
-* **RTL Gateware & Hardware Artifacts (`CERN-OHL-W-2.0`):**
-  * SystemVerilog / SVA: `// SPDX-License-Identifier: CERN-OHL-W-2.0`
-  * Constraints (`.xdc`, `.lpf`, `.sdc`, `.cst`): `# SPDX-License-Identifier: CERN-OHL-W-2.0`
+## 3. SPDX File Header Convention
 
-## 3. Dependency Direction & Clean-Room Invariants
+Every newly created file MUST carry a matching header in its first comment line:
 
-1. **Strict Dependency Direction:** `Apache-2.0` crates (`synth-contract`, `synth-core`, `driver-*`) MUST NOT depend on `MPL-2.0` crates. Synthesis engines (`MPL-2.0`) depend downward on `synth-contract` and `synth-core` (`Apache-2.0`).
-2. **Zero Copyleft Contamination:** Strong-copyleft (`GPL`, `AGPL`) source code (such as GPLv3 software synthesizers or emulators) MUST NEVER be copied or paraphrased into TesseraSyn crates or RTL. When studying algorithms published in academic papers or third-party projects, derive implementations strictly from primary mathematical equations, public IC datasheets, and clean-room specifications.
-3. **Zero Proprietary Binary Assets:** No copyrighted synthesizer firmware, mask ROM dumps, wavetable ROMs, or commercial sample libraries may ever be committed to this repository (see [LEGAL.md](LEGAL.md)).
+* Rust / SystemVerilog / C / Proto / RDL: `// SPDX-License-Identifier: <LICENSE>`
+* Python / Shell / YAML / TOML: `# SPDX-License-Identifier: <LICENSE>`
+* Markdown / HTML: `<!-- SPDX-License-Identifier: <LICENSE> -->`
+* JSON Schema (no comments): tracked authoritatively by `REUSE.toml`.

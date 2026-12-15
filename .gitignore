@@ -4,39 +4,51 @@
 /target/
 **/target/
 Cargo.lock
+**/*.rs.bk
 
-# Python / Oracles / Cocotb
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-sim_build/
-results.xml
+# ESP-IDF / CMake / Embedded
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
 
-# Verilator / EDA / FPGA Toolchains
-obj_dir/
-*.vcd
-*.fst
-*.ghw
+# FPGA / EDA / Simulation
 *.bit
 *.bin
 *.fs
 *.svf
-*.config
 *.json.pnr
-*.rpt
+*.config
+*.vvp
+*.vcd
+*.fst
 *.jou
 *.log
+*.str
+obj_dir/
 .Xil/
-vivado*.str
+vivado*.log
+vivado*.jou
+sim_build/
+__pycache__/
+*.pyc
+.pytest_cache/
 
-# C / C++ / ESP-IDF
-build/
-sdkconfig.old
-
-# Audio / Temporary Bench Artifacts
+# Proprietary ROMs / User Assets (NEVER commit)
+*.rom
+*.syx
+*.nsmp*
+*.npno*
+*.sf2
+*.sfz
 *.wav
-*.raw
-*.csv.tmp
+*.flac
+roms/
+firmware_dumps/
+
+# OS / Editor
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+*.swp

@@ -2,40 +2,43 @@
 
 # Contributing to TesseraSyn
 
-TesseraSyn follows a strict **documentation-first**, **contract-first**, and **verification-first** engineering workflow inspired by `OpenStrata`. Pull requests that add unverified code, bypass schema contracts, or violate file-size and licensing boundaries will not be merged.
+TesseraSyn is a **documentation-first, contract-first, verification-driven** engineering repository. Code that compiles without mathematical specification, numerical error budgeting, and measured verification against an oracle does not meet the repository bar.
 
-## 1. Five Mandatory Engineering Gates
+## 1. Contract-First Workflow
 
-Every implementation PR must include an explicit pre-merge gate summary:
+Never change an implementation first and retrofit the contract afterward:
 
-```text
-G1: PASS | G2: PASS | G3: PASS | G4: PASS | G5: PASS
-```
-
-1. **G1 — Contract & Mathematical Specification:** Update `spec/` first. State transfer functions $H(z)$, iteration bound $T_\infty$ (for recursive blocks), $f_s$, $f_{\text{clk}}$, STFT/oscillator phase convention, and $Q_{m.n}$ bit-widths before writing implementation code.
-2. **G2 — Stability, Passivity & Bit-Growth:** Prove energy passivity ($E_{n+1} \le E_n$) under modulation, enforce branchless ADAA cancellation guards (`|dx| < eps`), exact fixed-point accumulator bit-growth, convergent rounding (*round-half-to-even*), explicit symmetric saturation, and portable subnormal guards.
-3. **G3 — Real-Time Isolation, CDC & Memory Coherency:** Zero heap allocations, zero blocking locks, and zero syscalls in audio callbacks. Document `Acquire`/`Release` SPSC queues, DMA cache-line alignment (32 B / 64 B) with `Clean`/`Invalidate` + `DSB`, and Gray Async FIFOs / `ASYNC_REG` synchronizers on every FPGA clock crossing.
-4. **G4 — Portability, File Budget & WCET Discipline:**
-   * Keep `crates/synth-*` 100% `#![no_std]` + `#![forbid(unsafe_code)]` with zero OS/HAL dependencies, and `rtl/core/` 100% vendor-neutral SystemVerilog.
-   * **File-Size Budget:** Target **150–400 LOC** per source file; split review is mandatory above **600–800 LOC** (excluding generated code or static LUTs). Never create catch-all `utils.rs` or `misc.sv` files.
-   * Audit hot loops via `llvm-objdump -d --demangle` (`0` inner-loop panic edges, `0` vector spills, `0` scalar `libm` calls). Never present empirical latency histograms as formal static WCET proofs.
-5. **G5 — `>128-Bit` Oracles, 0-LSB RTL Parity & BMOA:**
-   * Validate `f32`/`Q1.31`/`Q1.15` against `f64` or `>128-bit`; validate `f64` strictly against **`>128-bit`** (`mpmath` 169-bit / `BigFloat`) evaluated on **exact quantized inputs $x_q$**.
-   * Gate RTL on `verilator --lint-only -Wall`, `0 LSB` scoreboard parity vs. fixed-point golden models, and SymbiYosys/SVA formal checks for FIFOs/FSMs.
-   * Attribute numerical deviations via **BMOA (`<B, M, O>`)** over the 5 deterministic stress families, kept strictly separate from single-process Fisher-Yates **A/A** performance benchmarks.
+1. Propose the architectural change or new engine/hardware boundary via an ADR (`docs/adr/`) or `spec/` diff.
+2. Update the single authoritative contract artifact (`spec/*.schema.json`, `spec/control-packet.proto`, or `spec/synth-fabric-csr.rdl`).
+3. Verify schema validity and backward compatibility (prefer additive optional fields; respect Hyrum's Law and the One-Version Rule).
+4. Implement or update Rust (`crates/`), RTL (`rtl/`), and target adapters (`targets/`) against the locked contract.
+5. Pass all five mandatory engineering gates before opening a PR.
 
 ## 2. Stratified Licensing Discipline (See `LICENSING.md`)
 
-Every new file MUST match `REUSE.toml`:
-* **`Apache-2.0`** for `spec/`, `crates/synth-contract/`, `crates/synth-core/`, `crates/driver-*`, and `docs/`.
-* **`MPL-2.0`** for `crates/synth-resampler/`, `crates/synth-engine-*`, `crates/synth-fx-spatial/`, `crates/synth-neural-ctrl/`, `targets/`, `sim/cocotb/`, and `sim/oracles/`.
+Every new file MUST include a valid `SPDX-License-Identifier` matching `REUSE.toml`:
+
+* **`Apache-2.0`** for `spec/`, `docs/`, `crates/synth-contract/`, `crates/synth-core/`, and `crates/driver-fpga-*`.
+* **`MPL-2.0`** for `crates/synth-dsp/`, `crates/synth-resampler/`, `crates/synth-fx-spatial/`, `crates/synth-neural-ctrl/`, `targets/`, `sim/cocotb/`, and `sim/oracles/`.
 * **`CERN-OHL-W-2.0`** for `hardware/`, `rtl/`, and `sim/formal/`.
 
-`Apache-2.0` crates must never depend on `MPL-2.0` crates, and `GPL`/`AGPL` source code must never be copied into TesseraSyn.
+`Apache-2.0` crates MUST NOT depend on `MPL-2.0` crates. Zero GPL/AGPL source copying and zero proprietary ROMs/firmwares.
 
-## 3. Contract-First Change Protocol
+## 3. File-Size & Anti-Bloat Discipline
 
-1. Propose schema/register changes in `spec/` first (`*.schema.json`, `*.proto`, `*.rdl`).
-2. Keep changes additive whenever possible (One-Version Rule; avoid breaking existing engines or FPGA slots).
-3. Regenerate derived types/register headers and verify both provider and consumer tests against the same canonical artifact.
-4. Keep Git history clean: concise imperative commit subjects, zero stubs/placeholders, zero proprietary binaries, and no local hostnames or scratch logs.
+* Target **150–400 LOC** per Rust/SystemVerilog source file.
+* Crossing **600–800 LOC** (excluding generated LUTs or register maps) blocks merge until decomposed along a cohesive design axis (Parnas information hiding).
+* Generic catch-all modules (`utils.rs`, `misc.sv`, `helpers.c`) are prohibited.
+* Public Rust crates must compile with `#![no_std]` and `#![forbid(unsafe_code)]`, exposing fallible `Result<_, SynthError>` boundaries and zero dynamic allocation in real-time processing paths.
+
+## 4. Five Mandatory Engineering Gates
+
+Every implementation PR description MUST include the pre-code gate header:
+
+`G1: PASS/FAIL | G2: PASS/FAIL | G3: PASS/FAIL | G4: PASS/FAIL | G5: PASS/FAIL`
+
+1. **G1 (Contract & Math Spec):** `spec/` updated; transfer functions, sample/clock rates, $T_\infty$, $Q_{m.n}$ bit-growth, and phase conventions explicitly stated.
+2. **G2 (Stability, Passivity & Numerical Hygiene):** Time-varying passivity ($E_{n+1} \le E_n$), branchless ADAA midpoint guard, convergent round-half-to-even, symmetric saturation, TPDF dither, and portable denormal guards verified.
+3. **G3 (Real-Time Isolation, CDC & Coherency):** Zero alloc/locks in audio callbacks, `Acquire`/`Release` SPSC queues, cache-line-aligned DMA (`Clean+DSB` / pre+post `Invalidate+DSB`), and Gray Async FIFO / 2-FF `ASYNC_REG` for every FPGA CDC/RDC.
+4. **G4 (Portability, Safe-SIMD & WCET):** Zero vendor primitives in `rtl/core/`; loop-scoped `llvm-objdump` confirms `0` panic edges, `0` vector spills, `0` scalar `libm` calls; empirical latency (`p50..max`) reported separately from formal static WCET.
+5. **G5 (Bit-Exact RTL, `>128-Bit` Oracle & BMOA):** `0 LSB` RTL vs. fixed-point model; `f64`/fixed-point audited against `>128-bit` oracles over exact quantized inputs $x_q$; BMOA (`<B, M, O>`) attribution on the 5 stress families; single-process Fisher-Yates A/A benchmarks for any speedup claim.

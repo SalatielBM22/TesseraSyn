@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 version = 1
+SPDX-PackageName = "TesseraSyn"
+SPDX-PackageSupplier = "TesseraSyn Contributors"
+SPDX-PackageDownloadLocation = "https://github.com/SalatielBM22/TesseraSyn"
 
 [[annotations]]
 path = [
@@ -7,29 +10,31 @@ path = [
   "LEGAL.md",
   "LICENSING.md",
   "CONTRIBUTING.md",
-  "REUSE.toml",
   "NOTICE",
+  "REUSE.toml",
   ".gitignore",
+  ".github/**",
   "docs/**",
   "spec/**",
   "crates/README.md",
   "crates/synth-contract/**",
   "crates/synth-core/**",
-  "crates/driver-*/**",
+  "crates/driver-fpga-accel/**",
+  "crates/driver-fpga-classic-shell/**"
 ]
 SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = [
+  "crates/synth-dsp/**",
   "crates/synth-resampler/**",
-  "crates/synth-engine-*/**",
   "crates/synth-fx-spatial/**",
   "crates/synth-neural-ctrl/**",
   "targets/**",
   "sim/README.md",
   "sim/cocotb/**",
-  "sim/oracles/**",
+  "sim/oracles/**"
 ]
 SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
 SPDX-License-Identifier = "MPL-2.0"
@@ -38,7 +43,7 @@ SPDX-License-Identifier = "MPL-2.0"
 path = [
   "hardware/**",
   "rtl/**",
-  "sim/formal/**",
+  "sim/formal/**"
 ]
 SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
 SPDX-License-Identifier = "CERN-OHL-W-2.0"
