@@ -2,7 +2,7 @@
 
 # Reusable Open-Source Ecosystem, Classic Emulation & Hardware Feasibility Catalog `[WIP]`
 
-This catalog maps verified Rust crates, C/C++ synthesis libraries, low-level emulators, UI/patch tooling, Zynthian interoperability paths, and FPGA RTL cores that TesseraSyn can legally reuse under **Option A (`GPL-3.0-or-later` software/RTL + `CERN-OHL-S-2.0` hardware + `Apache-2.0` contracts)** without reinventing foundational DSP or hardware building blocks (`ADR-0009`).
+This catalog maps verified Rust crates, C/C++ synthesis libraries, low-level emulators, UI/patch tooling, Zynthian interoperability paths, and FPGA RTL/gateware tooling that TesseraSyn can legally reuse under **Option A (`GPL-3.0-or-later` software/RTL + `CERN-OHL-S-2.0` hardware + `Apache-2.0` contracts)** without reinventing foundational DSP or hardware building blocks (`ADR-0009`).
 
 ---
 
@@ -50,10 +50,11 @@ This catalog maps verified Rust crates, C/C++ synthesis libraries, low-level emu
 
 ---
 
-## 4. Open-Source FPGA RTL Cores (Mode B Classic Slots — `XC7A50T` / `ECP5`)
+## 4. Open-Source FPGA Gateware Tooling & RTL Cores (Mode A & Mode B — `XC7A50T` / `ECP5`)
 
-| Repository | Emulated Hardware / Chip | License | Fit & Role on `XC7A50T` (`52k` LCs, `120 DSP48E1`) |
+| Repository | Scope / Emulated Hardware | License | Fit & Role on `XC7A50T` (`52k` LCs, `120 DSP48E1`) |
 | :--- | :--- | :---: | :--- |
+| **`amaranth-lang/amaranth`** | Python HDL generator (`amaranth.lib.wiring`) emitting native Yosys RTLIL and portable Verilog + built-in Python simulator | `BSD-2-Clause` | **Mode A DSP datapath generator (`rtl/core/accel/`, `ADR-0011`):** Generates Farrow ASRC, C-slowed SVF, CORDIC, FDN, and convergent rounding blocks directly from Python/Julia `>128-bit` quantized manifests inside the fixed SystemVerilog shell. |
 | **`jotego/jt12`**, **`jotego/jt51`**, **`jotego/jtopl`** | Synchronous Verilog clones of Yamaha **OPN/OPN2 (`YM2612`/`YM3438`)**, **OPM (`YM2151`)**, and **OPL (`YM3526`/`Y8950`)** | `GPL-3.0` | Instantiate inside `rtl/third_party/` connected to TesseraSyn's `classic_shell` CSR + TDM bridge; directly compatible with `rtl/` under Option A (`GPL-3.0-or-later`). |
 | **`ijor/fx68k`** | Cycle-accurate SystemVerilog **Motorola 68000** (~5.1k LEs) | `LGPL-2.1` | Fits comfortably inside `XC7A50T` alongside sound chips to host 68k-based classic synths. |
 | **`J-Core` (`J2`)** | Clean-room **Hitachi SH-2**-compatible RTL core | `BSD-2-Clause` | Open pathway for SH-2-based classic synthesizer control/DSP architectures on FPGA. |

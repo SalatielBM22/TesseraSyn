@@ -50,5 +50,6 @@ TesseraSyn is a **five-layer, hardware-agnostic, multi-paradigm modular synthesi
 ## 3. Core Design Rules
 
 * **Write Core Once, Adapt Everywhere:** Zero platform `#![cfg]` logic inside DSP math loops; all hardware specifics reside in `targets/` and `rtl/targets/`.
+* **Hybrid Gateware Partitioning (`ADR-0011`):** Author parameterized Mode A DSP datapaths (`rtl/core/accel/`) in **Amaranth HDL (Python, `amaranth.lib.wiring`)** consuming deterministic `Q_{m.n}` manifests from `sim/oracles/` (Python `mpmath` / Julia `BigFloat`), while keeping silicon shells (`rtl/targets/`), CDC/RDC (`rtl/bridges/`), Mode B classic cores (`rtl/core/classic_shell/`), and SVA formal proofs in pure **SystemVerilog**.
 * **Layered Ecosystem Reuse:** Reuse `rtfft-rs` / `TimeLessFFT` (`zconvolve_accumulate`) and `rtconv-simd` (`TimeLessNupcConvolver`) rather than duplicating FFT or partitioned convolution kernels.
 * **Honest Determinism:** Audio callbacks strictly forbid allocations, locks, syscalls, and blocking neural calls.

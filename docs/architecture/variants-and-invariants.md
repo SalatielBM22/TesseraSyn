@@ -23,7 +23,7 @@ Mirroring the formal architecture methodology of `OpenStrata`, this document sep
 
 ### I1. Modularity, Portability & Licensing Invariants
 * **I1.1 Zero OS/HAL in Layer 2:** `crates/synth-*` MUST compile with `#![no_std]` and `#![forbid(unsafe_code)]`, with zero direct OS, allocator, or hardware-register dependencies. C/C++ emulator/plugin bridges (`Gearmulator`, `LV2`, `MAME`) reside strictly in Layer 3 (`crates/bridge-*` / `targets/*`).
-* **I1.2 Zero Vendor Primitives in `rtl/core/`:** Files under `rtl/core/` MUST NOT instantiate `DSP48E1`, `RAMB36E1`, `MMCME2_ADV`, `MULT18X18D`, `ALU54B`, `EHXPLLL`, `MULT18X18`, `ALU54D`, `rPLL`, or `ALTPLL`.
+* **I1.2 Zero Vendor Primitives in `rtl/core/`:** Files under `rtl/core/` (both Amaranth-generated Mode A datapaths and hand-authored SystemVerilog Mode B cores) MUST NOT instantiate `DSP48E1`, `RAMB36E1`, `MMCME2_ADV`, `MULT18X18D`, `ALU54B`, `EHXPLLL`, `MULT18X18`, `ALU54D`, `rPLL`, or `ALTPLL`.
 * **I1.3 Single Source of Truth:** Register maps live exclusively in `spec/synth-fabric-csr.rdl`; control/rig schemas live exclusively in `spec/`.
 * **I1.4 File-Size Budget:** Authored source files target **150–400 LOC**; exceeding **600–800 LOC** (excluding generated code, static LUTs, or unmodified upstream submodules) blocks merge until decomposed.
 * **I1.5 Strong-Copyleft License Purity (`LICENSING.md` / `REUSE.toml` / `ADR-0009`):** Every file MUST carry an explicit SPDX header matching its tier: **`Apache-2.0`** (`spec/`, `docs/`, governance), **`GPL-3.0-or-later`** (`crates/`, `targets/`, `sim/`, `rtl/` — isolating `GPL-3.0-only` upstream modules with original headers intact), and **`CERN-OHL-S-2.0`** (`hardware/`). Non-commercial/source-available (`PolyForm Noncommercial 1.0.0`) and `GPL-2.0-only` code are strictly prohibited.
@@ -37,7 +37,8 @@ Mirroring the formal architecture methodology of `OpenStrata`, this document sep
 ### I3. Fixed-Point & FPGA VLSI Invariants
 * **I3.1 Exact Bit-Growth & Zero Silent Bias:** Accumulators MUST allocate full $W_x + W_h + \lceil\log_2 N\rceil$ (or $L_1$-norm bound) headroom, reduce width via convergent *round-half-to-even* (or TPDF dither), and apply explicit symmetric saturation.
 * **I3.2 Parhi Iteration Bound ($T_\infty$):** Pipelined recursive audio blocks (SVF/IIR/FDN) MUST respect $T_\infty$ via explicit *C-slowing* (TDM voice interleaving) or scattered look-ahead.
-* **I3.3 Zero Unsynchronized CDC/RDC:** Single-bit CDC requires 2-FF/3-FF `ASYNC_REG` or toggle sync; multi-bit CDC requires Cummings Gray-code Async FIFOs. Zero combinational clock gating (`clk & en`); zero global `set_false_path`.
+* **I3.3 Hybrid Gateware & Packing Discipline (`ADR-0011`):** Amaranth-generated Mode A datapaths (`rtl/core/accel/`) MUST use `amaranth.lib.wiring`, consume pre-quantized integer manifests from `sim/oracles/` (zero silent re-quantization), follow synchronous-reset discipline on DSP/BRAM paths, and pass post-synthesis Vivado/Yosys packing audits verifying `DSP48E1`/`MULT18X18D`/BRAM inference.
+* **I3.4 Zero Unsynchronized CDC/RDC:** Single-bit CDC requires 2-FF/3-FF `ASYNC_REG` or toggle sync; multi-bit CDC requires hand-authored SystemVerilog Cummings Gray-code Async FIFOs. Zero combinational clock gating (`clk & en`); zero global `set_false_path`.
 
 ### I4. Real-Time Execution & Memory Coherency Invariants
 * **I4.1 Zero-Alloc, Lock-Free Audio Callbacks:** Zero heap allocation, zero mutexes, zero syscalls, and zero scalar `libm` calls inside hot sample loops.

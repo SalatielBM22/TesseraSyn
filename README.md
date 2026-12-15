@@ -14,7 +14,7 @@
 
 1. **Multi-Paradigm Deterministic Synthesis Core (`crates/`):** A `#![no_std]`, `#![forbid(unsafe_code)]`, zero-allocation Rust DSP core hosting plug-and-play synthesis engines — **PCM/Multisample (ASRC)**, **Virtual Analog (VA/ZDF/WDF/ADAA)**, **FM/PM**, **Wavetable & Pitch-Synchronous Cycle Morphing**, **Physical Modeling (Modal & Banded Waveguides)**, and **Granular** — alongside a shared **Spatial, Reverb, Dynamics & Leveling Bus** (reusing layered primitives such as `rtfft-rs` / `TimeLessFFT` and `rtconv-simd`) and optional Layer 3 bridges for 64-bit LLE emulators (`dsp56300/gearmulator`, `musicastudio/FSVR`, `musicastudio/VOP3`, selected `MAME` audio cores) and LV2/CLAP plugin ecosystems.
 2. **Dual-Mode Expandable FPGA Fabric (`rtl/`):**
-   * **Mode A — Optional Math Acceleration:** On powerful native targets (e.g., ARM64 NEON, x86-64 AVX2/AVX-512), engines execute natively via portable SIMD (`fearless_simd`). On constrained MCUs or extreme polyphony workloads, heavy arithmetic primitives (polyphase/Farrow resampling, C-slowed TDM SVF banks, CORDIC/FM operator arrays, FDN delay tanks) can be transparently offloaded to one or more FPGAs over the same `spec/` contract.
+   * **Mode A — Optional Math Acceleration:** On powerful native targets (e.g., ARM64 NEON, x86-64 AVX2/AVX-512), engines execute natively via portable SIMD (`fearless_simd`). On constrained MCUs or extreme polyphony workloads, heavy arithmetic primitives (polyphase/Farrow resampling, C-slowed TDM SVF banks, CORDIC/FM operator arrays, FDN delay tanks) can be transparently offloaded to one or more FPGAs over the same `spec/` contract — generated via **Amaranth HDL (Python)** from `>128-bit` Python/Julia quantized manifests inside a fixed **SystemVerilog** shell (`ADR-0011`).
    * **Mode B — Expandable Classic Synthesizer Emulation Slots:** Additional FPGA boards plug into a synchronized TDM + CSR backplane to run clean-room or GPL-3.0-compatible RTL cores (`jotego/jt12`, `jt51`, `jtopl`, `ijor/fx68k`, `J-Core`, and the planned `YSS236`/`VOP3` core per [`ADR-0010`](docs/adr/0010-yss236-vop3-mode-b-fpga-architecture.md)) executing user-supplied firmware/ROMs loaded at runtime (**zero proprietary ROMs or firmware are distributed in this repository**), mixed natively into TesseraSyn's multi-part rig and spatial effects bus.
 
 ---
@@ -33,10 +33,10 @@ Layer 3: Execution Adapters, Emulator/Plugin Bridges & Drivers (crates/driver-*,
          DMA/Cache/RTOS/TDM/I2S/ALSA/AAudio adapters
                                     │
 Layer 4: Vendor-Neutral Gateware & Silicon Adapters (rtl/core/, rtl/bridges/, rtl/targets/*) [GPL-3.0-or-later]
-         IEEE 1800 SystemVerilog (AXI4-Stream + Gray CDC + SystemRDL CSR + TDM) + thin board wrappers
+         Amaranth Mode A DSP datapaths + IEEE 1800 SystemVerilog shell (AXI4-S, Gray CDC, CSR, TDM, Mode B)
                                     │
 Layer 5: Verification, >128-bit Oracles & Hardware (sim/ [GPL-3.0-or-later], hardware/ [CERN-OHL-S-2.0])
-         Verilator, Cocotb, SVA/SymbiYosys, >128-bit quantized-input oracles, BMOA, A/A benches, KiCad/BOM
+         Amaranth sim, Verilator, Cocotb, SVA/SymbiYosys, >128-bit quantized-input oracles, BMOA, A/A benches
 ```
 
 ---
@@ -66,15 +66,15 @@ TesseraSyn/
 ├── NOTICE                                          # Attribution and third-party provenance notices
 ├── spec/                                           # [Apache-2.0] Authoritative contracts (JSON Schema, Protobuf, SystemRDL)
 ├── docs/
-│   ├── adr/                                        # [Apache-2.0] Architecture Decision Records (ADR-0001..0010)
+│   ├── adr/                                        # [Apache-2.0] Architecture Decision Records (ADR-0001..0011)
 │   ├── architecture/                               # [Apache-2.0] Overview, contracts, variants/invariants, risks, glossary
 │   ├── dsp/                                        # [Apache-2.0] Synthesis engines & FX/spatial/dynamics research specs
 │   ├── literature/                                 # [Apache-2.0] Scoping review (arXiv, SciSpace, Lacuna, IEEE/DAFx/JASA)
 │   └── references/                                 # [Apache-2.0] Verified bibliography & reusable open-source ecosystem catalog
 ├── crates/                                         # [GPL-3.0-or-later] #![no_std] #![forbid(unsafe_code)] Rust core, engines & bridges
-├── rtl/                                            # [GPL-3.0-or-later] Multi-vendor SystemVerilog gateware (core, bridges, targets)
+├── rtl/                                            # [GPL-3.0-or-later] Multi-vendor gateware (Amaranth DSP + SystemVerilog shell)
 ├── targets/                                        # [GPL-3.0-or-later] Thin firmware/OS execution adapters
-├── sim/                                            # [GPL-3.0-or-later] Verilator, Cocotb, SymbiYosys & >128-bit oracles
+├── sim/                                            # [GPL-3.0-or-later] Amaranth sim, Verilator, Cocotb, SymbiYosys & >128-bit oracles
 └── hardware/                                       # [CERN-OHL-S-2.0] Schematics, BOM (PCM5102A/PCM1808), TDM backplane
 ```
 
@@ -106,7 +106,8 @@ Every synthesis engine, RTL module, or runtime adapter must pass five blocking g
 | [Synthesis Engines Research](docs/dsp/synthesis-engines-research.md) | PCM/ASRC, VA/ZDF/WDF/ADAA, FM/PM, Wavetable/Cycle Morphing, Modal/Waveguide, Granular |
 | [FX, Spatial, Dynamics & Leveling Research](docs/dsp/fx-spatial-dynamics-leveling-research.md) | NUPOLS, Unilossless/Differentiable FDN, FVN, AllRAD/MagLS, Giannoulis, 4× True-Peak, BS.1770-5 |
 | [YSS236 (`VOP3`) Mode B FPGA Architecture (`ADR-0010`)](docs/adr/0010-yss236-vop3-mode-b-fpga-architecture.md) | `98.304 MHz` 4-cycle pipeline, `Q8.16` datapath, `XC7A50T` DSP48E1/BRAM/MMCM budget & atomic CSR window |
+| [Hybrid Amaranth + SystemVerilog Gateware (`ADR-0011`)](docs/adr/0011-hybrid-amaranth-systemverilog-gateware.md) | Amaranth Mode A DSP datapaths (`amaranth.lib.wiring`) under fixed SystemVerilog shells & CDC |
 | [Literature Review](docs/literature/literature-review.md) | Scoping review across arXiv, SciSpace, Lacuna Research Search, IEEE/ACM/JASA/DAFx |
 | [Complete Bibliography](docs/references/bibliography.md) | Verified international, preprint (`[Preprint]`), normative, and shared OpenStrata references |
-| [Reusable Ecosystem, PLG & SHARC Catalog](docs/references/reusable-ecosystem.md) | Crates, C/C++ DSP libraries, Gearmulator, FSVR, VOP3, Zynthian, MAME, RTL cores, Yamaha PLG & Nord SHARC feasibility |
+| [Reusable Ecosystem, PLG & SHARC Catalog](docs/references/reusable-ecosystem.md) | Crates, C/C++ DSP libraries, Gearmulator, FSVR, VOP3, Zynthian, MAME, Amaranth/RTL cores, Yamaha PLG & Nord SHARC feasibility |
 | [Licensing Policy](LICENSING.md) & [Legal Boundaries](LEGAL.md) | Strong copyleft SPDX map (`GPL-3.0-or-later` / `CERN-OHL-S-2.0` / `Apache-2.0`) and clean-room rules |
