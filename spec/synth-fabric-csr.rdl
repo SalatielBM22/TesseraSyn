@@ -1,74 +1,168 @@
 // SPDX-License-Identifier: Apache-2.0
-// Accellera SystemRDL 2.0 authoritative CSR map for TesseraSyn FPGA Fabric.
-// Covers both optional mathematical offload (MATH_ACCEL) and expandable classic hardware slots (CLASSIC_SLOT).
+// Authoritative SystemRDL 2.0 Control & Status Register (CSR) map for TesseraSyn FPGA Fabric.
+// Covers Mode A (Optional Math Offload), Mode B (Expandable Classic Synth Emulation Slots),
+// and additive YSS236 ("VOP3") atomic register window (ADR-0010).
 
 addrmap tesserasyn_fabric_csr {
-    name = "TesseraSyn FPGA Fabric CSR Map";
-    desc = "Vendor-neutral control and status register interface shared by XC7A50T, ECP5, GW5A, and Cyclone adapters.";
-
+    name = "TesseraSyn Dual-Mode FPGA Fabric CSR Map";
+    desc = "Single source of truth for SPI/QSPI/AXI-Lite control plane across Artix-7, ECP5, Gowin, and Cyclone targets.";
     default regwidth = 32;
-    default sw = rw;
-    default hw = r;
+    default accesswidth = 32;
 
     reg {
-        name = "Fabric Magic & Schema Version";
-        field { sw = r; hw = na; reset = 16'h5453; } MAGIC[31:16]; // "TS"
-        field { sw = r; hw = na; reset = 8'h00; } MAJOR[15:8];
-        field { sw = r; hw = na; reset = 8'h01; } MINOR[7:0];
+        name = "FABRIC_ID";
+        desc = "Magic identifier ('TSYN' = 0x5453594E) and CSR contract major/minor version.";
+        field { sw = r; hw = const; reset = 32'h5453594E; } MAGIC[31:0];
     } FABRIC_ID @ 0x0000;
 
     reg {
-        name = "Slot Identity & Silicon Capabilities";
+        name = "SLOT_CAPS";
+        desc = "Hardware slot identity, operating mode, and silicon resource summary.";
         field { sw = r; hw = w; } SLOT_ID[3:0];
-        field { sw = r; hw = w; } MODE_ACTIVE[5:4];   // 0=IDLE, 1=MATH_ACCEL, 2=CLASSIC_SLOT
-        field { sw = r; hw = w; } HAS_FARROW[8:8];
-        field { sw = r; hw = w; } HAS_CSLOW_SVF[9:9];
-        field { sw = r; hw = w; } HAS_FM_CORDIC[10:10];
-        field { sw = r; hw = w; } HAS_FDN_TANK[11:11];
-        field { sw = r; hw = w; } HAS_CLASSIC_SHELL[12:12];
-        field { sw = r; hw = w; } PLL_LOCKED[31:31];
+        field { sw = r; hw = w; desc = "0=None, 1=MathAccel, 2=ClassicSlot, 3=Hybrid"; } SLOT_MODE[5:4];
+        field { sw = r; hw = w; desc = "Bit0=FarrowASRC, Bit1=SVF_CSlow, Bit2=FM_CORDIC, Bit3=FDN, Bit4=ClassicCPU, Bit5=YSS236_VOP3"; } CAP_BITMAP[15:8];
+        field { sw = r; hw = w; } TDM_CH_COUNT[23:16];
+        field { sw = r; hw = w; } CONTRACT_VER[31:24];
     } SLOT_CAPS @ 0x0004;
 
     reg {
-        name = "Global Audio & TDM Routing Control";
-        field { sw = rw; hw = r; reset = 1'b0; } ENABLE_AUDIO[0:0];
-        field { sw = rw; hw = r; reset = 1'b1; } MUTE_OUTPUT[1:1];
-        field { sw = rw; hw = r; reset = 4'h0; } TDM_TX_BASE_CH[7:4];
-        field { sw = rw; hw = r; reset = 4'h0; } TDM_RX_BASE_CH[11:8];
-        field { sw = rw; hw = r; reset = 2'h0; } FS_CODE[13:12]; // 0=48k, 1=44.1k, 2=96k, 3=192k
-        field { sw = rw; hw = r; reset = 1'b0; } SOFT_RESET_AUDIO_DOMAIN[31:31];
-    } AUDIO_CTRL @ 0x0008;
+        name = "FABRIC_CTRL";
+        desc = "Global synchronous reset, audio wordclock lock enable, and mute-swap trigger.";
+        field { sw = rw; hw = r; reset = 1'b0; } CORE_ENABLE[0:0];
+        field { sw = rw; hw = r; reset = 1'b1; } OUTPUT_MUTE[1:1];
+        field { sw = rw; hw = r; reset = 1'b0; desc = "Self-clearing atomic double-buffer commit pulse"; } ATOMIC_COMMIT[2:2];
+        field { sw = rw; hw = r; reset = 1'b0; desc = "Enables TDM master wordclock generation on this slot"; } TDM_MASTER_EN[3:3];
+        field { sw = rw; hw = r; reset = 1'b0; } SOFT_RESET[31:31];
+    } FABRIC_CTRL @ 0x0008;
 
     reg {
-        name = "Real-Time Telemetry & Saturation Counters";
-        field { sw = r; hw = w; } SATURATION_EVENTS[15:0];
-        field { sw = r; hw = w; } CDC_FIFO_UNDERRUN[23:16];
-        field { sw = r; hw = w; } CDC_FIFO_OVERRUN[31:24];
-    } RT_TELEMETRY @ 0x000C;
+        name = "FABRIC_STATUS";
+        desc = "PLL/MMCM lock, Gray CDC FIFO flags, saturation counter latch, and WCET overrun alarm.";
+        field { sw = r; hw = w; } PLL_LOCKED[0:0];
+        field { sw = r; hw = w; } TDM_SYNC_OK[1:1];
+        field { sw = r; hw = w; } CDC_FIFO_OVERFLOW[2:2];
+        field { sw = r; hw = w; } CDC_FIFO_UNDERFLOW[3:3];
+        field { sw = r; hw = w; } SATURATION_EVENT[4:4];
+        field { sw = r; hw = w; } DEADLINE_OVERRUN[5:5];
+    } FABRIC_STATUS @ 0x000C;
 
     reg {
-        name = "Classic Slot User-ROM Window Control";
-        desc = "Controls clean-room runtime loading of legally user-supplied firmware/wave-ROM into external SDRAM/PSRAM.";
-        field { sw = rw; hw = r; reset = 1'b0; } ROM_LOAD_ARM[0:0];
-        field { sw = r;  hw = w; } ROM_READY[1:1];
-        field { sw = rw; hw = r; reset = 1'b0; } CLASSIC_CORE_HOLD_RESET[2:2];
-        field { sw = rw; hw = r; reset = 1'b0; } MIDI_TIMESTAMP_SYNC[3:3];
-    } CLASSIC_SLOT_CTRL @ 0x0010;
+        name = "TDM_ROUTING";
+        desc = "Assigns this FPGA slot's output channels onto the multi-FPGA TDM backplane.";
+        field { sw = rw; hw = r; reset = 8'd0; } TX_SLOT_OFFSET[7:0];
+        field { sw = rw; hw = r; reset = 8'd2; } TX_CHANNEL_COUNT[15:8];
+        field { sw = rw; hw = r; reset = 8'd0; } RX_SLOT_OFFSET[23:16];
+        field { sw = rw; hw = r; reset = 8'd0; } RX_CHANNEL_COUNT[31:24];
+    } TDM_ROUTING @ 0x0010;
 
-    reg {
-        name = "Classic Slot User-ROM Base Address";
-        field { sw = rw; hw = r; reset = 32'h0; } BASE_ADDR[31:0];
-    } CLASSIC_ROM_BASE @ 0x0014;
+    regfile math_accel_bank {
+        name = "Mode A: Optional Math Accelerator Control Bank";
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } ACTIVE_VOICE_MASK[31:0];
+        } VOICE_MASK @ 0x00;
 
-    reg {
-        name = "Classic Slot User-ROM Length (Bytes)";
-        field { sw = rw; hw = r; reset = 32'h0; } LENGTH_BYTES[31:0];
-    } CLASSIC_ROM_LEN @ 0x0018;
+        reg {
+            field { sw = rw; hw = r; reset = 16'd0; } PARAM_ADDR[15:0];
+            field { sw = rw; hw = r; reset = 8'd0; } ENGINE_OP_SEL[23:16];
+        } PARAM_INDEX @ 0x04;
 
-    reg {
-        name = "Math Accel Parameter Bank Double-Buffer Commit";
-        desc = "Atomic bank flip synchronized to next audio frame boundary to prevent torn coefficient updates.";
-        field { sw = rw; hw = r; reset = 1'b0; } COMMIT_NEXT_FRAME[0:0];
-        field { sw = r;  hw = w; } ACTIVE_BANK_ID[1:1];
-    } ACCEL_BANK_CTRL @ 0x0020;
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } DATA_Q1_31[31:0];
+        } PARAM_DATA @ 0x08;
+    } MATH_ACCEL @ 0x0100;
+
+    regfile classic_slot_bank {
+        name = "Mode B: Classic Hardware Emulation Slot Control Bank";
+        desc = "Clean-room host interface for user-supplied runtime firmware/ROM loading and timestamped MIDI injection.";
+        reg {
+            field { sw = rw; hw = r; reset = 1'b0; } HOLD_IN_RESET[0:0];
+            field { sw = rw; hw = r; reset = 1'b0; } ROM_LOAD_MODE[1:1];
+            field { sw = r;  hw = w; } IMAGE_CRC32_VALID[2:2];
+        } CLASSIC_CTRL @ 0x00;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } BASE_ADDR[31:0];
+        } ROM_WINDOW_ADDR @ 0x04;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } WORD_DATA[31:0];
+        } ROM_WINDOW_DATA @ 0x08;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } MIDI_WORD[31:0];
+        } MIDI_TX_FIFO @ 0x0C;
+    } CLASSIC_SLOT @ 0x0200;
+
+    regfile yss236_vop3_bank {
+        name = "Mode B Extension: Yamaha YSS236 (VOP3) Atomic Register Window (ADR-0010)";
+        desc = "Additive CSR bank bridging host SPI/QSPI/AXI-Lite writes across a Cummings Gray Async FIFO into the 98.304 MHz YSS236 core domain without SELECT-latch interleaving.";
+
+        reg {
+            name = "VOP3_PROFILE_CTRL";
+            desc = "Selects operating profile, external memory backing, execution enable, and atomic TRIGGER strobe.";
+            field { sw = rw; hw = r; reset = 3'd0; desc = "0=Disabled, 1=FS1R_VOP3_1_FILTER, 2=FS1R_VOP3_2_FX, 3=PLG150_AN, 4=AN1X"; } PROFILE_SEL[2:0];
+            field { sw = rw; hw = r; reset = 2'd0; desc = "0=None, 1=OnChipBRAM, 2=ExtSDRAM"; } EXT_MEM_SRC[4:3];
+            field { sw = rw; hw = r; reset = 1'b0; desc = "Enables inferred 16-way per-channel r[] banking for FS1R VOP3-1"; } VOP3_1_BANK_EN[5:5];
+            field { sw = rw; hw = r; reset = 1'b0; desc = "Starts 512-step pass execution at 98.304 MHz"; } RUN_ENABLE[8:8];
+            field { sw = rw; hw = r; reset = 1'b0; desc = "Self-clearing pulse issuing YSS236 TRIGGER (reg 0x14)"; } TRIGGER_PULSE[9:9];
+            field { sw = rw; hw = r; reset = 1'b0; desc = "Synchronous reset of r[], m[], t[], p, pipeline queues, LFOs, EGs, and sticky flags"; } SOFT_CLEAR[31:31];
+        } VOP3_PROFILE_CTRL @ 0x00;
+
+        reg {
+            name = "VOP3_STATUS";
+            desc = "Gray CDC command FIFO occupancy/faults, synchronized EG interrupt, SDRAM capture window alarm, and clip flag.";
+            field { sw = r; hw = w; } CMD_FIFO_EMPTY[0:0];
+            field { sw = r; hw = w; } CMD_FIFO_FULL[1:1];
+            field { sw = r; hw = w; desc = "Sticky overflow flag cleared by SOFT_CLEAR"; } CMD_FIFO_OVERFLOW[2:2];
+            field { sw = r; hw = w; desc = "Active-high synchronized mirror of YSS236 EG IRQN"; } EG_IRQN[3:3];
+            field { sw = r; hw = w; desc = "Sticky alarm if external SDRAM read misses CAPMIN 5..11 window"; } SDRAM_LATE_CAPTURE[4:4];
+            field { sw = r; hw = w; desc = "Sticky indicator for DAC (+-8) or delay RAM (+-32) saturation"; } CLIP_SAT_EVENT[5:5];
+            field { sw = r; hw = w; } CMD_FIFO_LEVEL[15:8];
+            field { sw = r; hw = w; desc = "Sampled 9-bit pass step counter (0..511) for diagnostics"; } ACTIVE_STEP[24:16];
+        } VOP3_STATUS @ 0x04;
+
+        reg {
+            name = "VOP3_ATOMIC_SELECT";
+            desc = "Stages SELECT latch word and target YSS236 register index (0x00..0x2D) for atomic commit on VOP3_ATOMIC_DATA write.";
+            field { sw = rw; hw = r; reset = 16'd0; desc = "YSS236 SELECT reg (0x00); bit 15 = AUTO_INCREMENT"; } SELECT_WORD[15:0];
+            field { sw = rw; hw = r; reset = 8'd0; desc = "YSS236 target register address (0x00..0x2D)"; } TARGET_REG[23:16];
+            field { sw = rw; hw = r; reset = 1'b1; desc = "1=Atomic {SELECT_WORD, TARGET_REG, DATA_WORD} FIFO frame; 0=Use chip-side SELECT"; } BIND_SELECT[24:24];
+        } VOP3_ATOMIC_SELECT @ 0x08;
+
+        reg {
+            name = "VOP3_ATOMIC_DATA";
+            desc = "16-bit write payload; writing this register atomically pushes one command frame into the Gray CDC FIFO.";
+            field { sw = rw; hw = r; reset = 16'd0; } DATA_WORD[15:0];
+        } VOP3_ATOMIC_DATA @ 0x0C;
+
+        reg {
+            name = "VOP3_EG_STATUS_RD";
+            desc = "Synchronized readback of YSS236 EG_STATUS (reg 0x21) and raw 16-channel completion bitmask.";
+            field { sw = r; hw = w; desc = "0x10 | lowest enabled done EG channel, or 0 if none"; } EG_STATUS_REG[15:0];
+            field { sw = r; hw = w; desc = "Raw 16-bit completion mask for EG channels 0..15"; } EG_DONE_MASK[31:16];
+        } VOP3_EG_STATUS_RD @ 0x10;
+
+        reg {
+            name = "VOP3_EXT_MEM_ADDR";
+            desc = "18-bit word address (WA00..WA17) for loading user-supplied PLG150-AN LUTs or AN1x mask ROM while RUN_ENABLE == 0.";
+            field { sw = rw; hw = r; reset = 18'd0; } WORD_ADDR[17:0];
+            field { sw = rw; hw = r; reset = 1'b1; desc = "Auto-increment WORD_ADDR on each VOP3_EXT_MEM_DATA write"; } AUTO_INC[18:18];
+            field { sw = rw; hw = r; reset = 1'b0; desc = "Enables host table/ROM memory writes while core is halted"; } LOAD_ENABLE[19:19];
+        } VOP3_EXT_MEM_ADDR @ 0x14;
+
+        reg {
+            name = "VOP3_EXT_MEM_DATA";
+            desc = "20-bit external memory data word (WD00..WD19); 16-bit AN tables populate bits [15:0].";
+            field { sw = rw; hw = r; reset = 20'd0; } WORD_DATA[19:0];
+        } VOP3_EXT_MEM_DATA @ 0x18;
+
+        reg {
+            name = "VOP3_SERIAL_MAP";
+            desc = "Maps YSS236 serial audio input/output slots (SI0..SI7, SO0..SO7) onto the TesseraSyn TDM backplane.";
+            field { sw = rw; hw = r; reset = 8'd0; } SI_TDM_OFFSET[7:0];
+            field { sw = rw; hw = r; reset = 8'd4; } SI_CH_COUNT[15:8];
+            field { sw = rw; hw = r; reset = 8'd0; } SO_TDM_OFFSET[23:16];
+            field { sw = rw; hw = r; reset = 8'd4; } SO_CH_COUNT[31:24];
+        } VOP3_SERIAL_MAP @ 0x1C;
+    } YSS236_VOP3 @ 0x0300;
 };
