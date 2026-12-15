@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Rust / Cargo
+/target/
+**/target/
+Cargo.lock
+
+# Python / Oracles / Cocotb
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+sim_build/
+results.xml
+
+# Verilator / EDA / FPGA Toolchains
+obj_dir/
+*.vcd
+*.fst
+*.ghw
+*.bit
+*.bin
+*.fs
+*.svf
+*.config
+*.json.pnr
+*.rpt
+*.jou
+*.log
+.Xil/
+vivado*.str
+
+# C / C++ / ESP-IDF
+build/
+sdkconfig.old
+
+# Audio / Temporary Bench Artifacts
+*.wav
+*.raw
+*.csv.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+TesseraSyn
+Open-Source Multi-Paradigm Modular Synthesizer & Expandable FPGA Architecture
+
+This product includes software, specifications, and documentation developed by the
+TesseraSyn Contributors and licensed under the stratified licensing policy
+documented in LICENSING.md and REUSE.toml:
+  - Contracts, core traits, generic drivers, and documentation: Apache-2.0
+  - Synthesis engines, DSP libraries, targets, and simulation oracles: MPL-2.0
+  - Synthesizable RTL gateware, formal harnesses, and hardware designs: CERN-OHL-W-2.0
+
+TesseraSyn is an independent clean-room project and includes no proprietary
+synthesizer firmware, ROM images, or commercial sample libraries.

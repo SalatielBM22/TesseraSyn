@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+version = 1
+
+[[annotations]]
+path = [
+  "README.md",
+  "LEGAL.md",
+  "LICENSING.md",
+  "CONTRIBUTING.md",
+  "REUSE.toml",
+  "NOTICE",
+  ".gitignore",
+  "docs/**",
+  "spec/**",
+  "crates/README.md",
+  "crates/synth-contract/**",
+  "crates/synth-core/**",
+  "crates/driver-*/**",
+]
+SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "crates/synth-resampler/**",
+  "crates/synth-engine-*/**",
+  "crates/synth-fx-spatial/**",
+  "crates/synth-neural-ctrl/**",
+  "targets/**",
+  "sim/README.md",
+  "sim/cocotb/**",
+  "sim/oracles/**",
+]
+SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
+SPDX-License-Identifier = "MPL-2.0"
+
+[[annotations]]
+path = [
+  "hardware/**",
+  "rtl/**",
+  "sim/formal/**",
+]
+SPDX-FileCopyrightText = "2026 TesseraSyn Contributors"
+SPDX-License-Identifier = "CERN-OHL-W-2.0"
