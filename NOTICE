@@ -1,14 +1,14 @@
 TesseraSyn
-Open-source multi-paradigm modular synthesizer architecture.
+Open-Source Multi-Paradigm Modular Synthesizer & Expandable FPGA Architecture
 
-Licensing is stratified per directory as declared in REUSE.toml and LICENSING.md:
-- Apache-2.0: Contracts (spec/), documentation (docs/), core orchestration, and bus drivers.
-- MPL-2.0: Real-time DSP engines, resamplers, spatial/dynamics kernels, and target firmware.
-- CERN-OHL-W-2.0: Synthesizable RTL gateware, FPGA shells, formal assertions, and hardware designs.
+This product includes software, specifications, RTL gateware, and hardware designs
+developed by the TesseraSyn Contributors under the strong-copyleft stratified
+licensing policy documented in LICENSING.md and REUSE.toml (Option A):
+  - Contracts (spec/) and documentation (docs/): Apache-2.0
+  - Rust crates, DSP engines, targets, verification harnesses, and RTL gateware: GPL-3.0-or-later
+  - Physical hardware designs, schematics, PCB layouts, and BOMs (hardware/): CERN-OHL-S-2.0
 
-Architectural inspiration and layered DSP interoperability:
-- Architectural skeleton and stratified licensing discipline mirrored from OpenStrata.
-- Planned clean-room DSP kernel reuse with permissive audio/FFT/convolution crates
-  (e.g., rtfft-rs, TimeLessFFT, rtconv-simd, fearless_simd) once implementation begins.
-- All algorithms derive strictly from peer-reviewed literature, public silicon datasheets,
-  and international engineering standards cited in docs/references/bibliography.md.
+Third-party GPL-3.0-compatible software and RTL cores integrated in dedicated
+submodules or Layer 3 adapters retain their upstream copyright notices and
+license headers. TesseraSyn includes zero proprietary synthesizer firmware,
+ROM images, or commercial sample libraries.

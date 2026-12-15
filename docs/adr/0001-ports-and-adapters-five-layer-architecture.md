@@ -1,27 +1,27 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ADR-0001: Ports and Adapters Five-Layer Modular Architecture
+# ADR-0001: Ports and Adapters Five-Layer Architecture
 
 * **Status:** Accepted
 * **Date:** 2026-12-15
-* **Context:** Mirrors `OpenStrata` ADR-0001 adapted to multi-paradigm audio synthesis and expandable FPGA hardware.
+* **References:** Parnas (*Commun. ACM*, 1972); Cockburn (*Hexagonal / Ports & Adapters*, 2005); Ousterhout (*A Philosophy of Software Design*, 2018); Evans (*Domain-Driven Design*, 2003); `OpenStrata` ADR-0001.
 
 ## Context
 
-Monolithic synthesizer codebases tightly couple DSP math, OS audio APIs, GUI state, and vendor-specific FPGA primitives into 2,000+ LOC god-files. That coupling breaks deterministic real-time execution on microcontrollers (`ESP32-P4`, `STM32`), blocks clean porting to high-throughput ARM64 hosts (`Moto G8 rav`), and prevents sharing the same synthesis logic across native SIMD and optional FPGA offload.
+Multi-paradigm synthesizer projects frequently degenerate into monolithic host applications tightly coupled to a single OS audio daemon, a single microcontroller SDK, or vendor-specific FPGA IP blocks. TesseraSyn must span embedded MCUs (`ESP32-P4`), mobile ARM64 workstations (`Moto G8 rav`), desktop/SBC hosts, dedicated DSPs (`SHARC+`), and multi-vendor FPGAs (`XC7A50T`, `ECP5`, `GW5A`, `Cyclone`) without duplicating DSP algorithms or scattering `#ifdef`/`#[cfg]` branches through inner loops.
 
 ## Decision
 
-Adopt a strict **five-layer Ports & Adapters (*Write Core Once, Adapt Everywhere*)** architecture grounded in Parnas (1972) information hiding, Cockburn (2005) hexagonal boundaries, Evans (2003) ubiquitous language, and Ousterhout (2018) deep modules:
+Adopt the exact five-layer Ports and Adapters stratification proven in `OpenStrata`:
 
-1. **Layer 1 — Authoritative Contracts (`spec/`):** JSON Schemas, Protocol Buffers, and SystemRDL CSR maps.
-2. **Layer 2 — Pure Core & Engines (`crates/synth-*`):** `#![no_std]`, `#![forbid(unsafe_code)]`, zero-allocation voice orchestration, synthesis engines, resamplers, and spatial/FX bus.
-3. **Layer 3 — Execution & Bus Adapters (`crates/driver-*`, `targets/`):** Thin platform adapters bridging OS/RTOS audio I/O, DMA, SIMD dispatch, and optional FPGA SPI/QSPI/TDM transports.
-4. **Layer 4 — Portable Gateware (`rtl/core/`, `rtl/bridges/`, `rtl/targets/`):** Vendor-neutral SystemVerilog cores isolated from silicon-specific PLL/DSP/BRAM/pad-ring wrappers.
-5. **Layer 5 — Verification & Hardware (`sim/`, `hardware/`):** Verilator/Cocotb/SymbiYosys formal harnesses, `>128-bit` numerical oracles, BMOA audits, and PCB/backplane designs.
+1. **Layer 1 (`spec/`):** Machine-checkable boundary contracts (JSON Schema, Protobuf, SystemRDL 2.0) — the single source of truth.
+2. **Layer 2 (`crates/synth-*`):** Pure `#![no_std]`, `#![forbid(unsafe_code)]`, `no_alloc` Rust core and plug-and-play synthesis/FX engines. Zero OS, HAL, or FPGA-vendor dependencies.
+3. **Layer 3 (`crates/driver-*`, `crates/bridge-*`, `targets/`):** Thin adapters mapping abstract capability traits onto ESP-IDF, Android/Linux ARM64, RTIC/Embassy, SHARC CCES, optional 64-bit emulator/plugin bridges (`Gearmulator`, `LV2`), or FPGA bus drivers.
+4. **Layer 4 (`rtl/core/`, `rtl/bridges/`, `rtl/targets/`):** Vendor-neutral IEEE 1800 SystemVerilog DSP and classic-slot shells isolated from thin silicon-specific wrappers (`DSP48E1`, `MULT18X18D`, `MMCME2_ADV`, `EHXPLLL`, pin constraints).
+5. **Layer 5 (`sim/`, `hardware/`):** Automated verification (Verilator, Cocotb, SymbiYosys, `>128-bit` oracles, BMOA, A/A benchmarking) and open-hardware schematics/BOM.
 
 ## Consequences
 
-* Source files target **150–400 LOC** (mandatory split review above **600–800 LOC**).
-* `Apache-2.0` orchestration and contract crates never depend on `MPL-2.0` DSP crates; target binaries wire traits together at the outer adapter edge.
-* Existing permissive DSP crates (`rtfft-rs`, `TimeLessFFT`, `rtconv-simd`, `fearless_simd`) can be plugged into Layer 2 without duplicating FFT or partitioned-convolution kernels.
+* **Enforced Modularity:** Files target 150–400 LOC (split review >600–800 LOC); catch-all utility files are prohibited.
+* **Single Ubiquitous Vocabulary:** Units (`_hz`, `_cents`, `_db`, `_samples`), error variants (`#[non_exhaustive]`), and state names are shared identically across Rust, SystemVerilog, C, and documentation.
+* **Strong-Copyleft License Alignment:** Layer boundaries align directly with `Apache-2.0` (`spec/`, `docs/`), `GPL-3.0-or-later` (`crates/`, `targets/`, `sim/`, `rtl/`), and `CERN-OHL-S-2.0` (`hardware/`) (`ADR-0009`, `REUSE.toml`).

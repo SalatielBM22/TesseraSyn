@@ -8,25 +8,25 @@ Mirroring the formal architecture methodology of `OpenStrata`, this document sep
 
 | ID | Axis of Variability | Phase P0 Baseline | Supported P1 / P2 Expansion | Isolation Boundary |
 | :--- | :--- | :--- | :--- | :--- |
-| **V1** | **Host Compute Tier** | `ESP32-P4 rev 1.3` (ESP-IDF) & `Motorola Moto G8 rav` (Snapdragon 665, ARM64 NEON) + `host-sim` | `STM32` (RTIC/Embassy), `Linux SBC` (Orange Pi RV2 / CIX / RK3588), `ADI SHARC+` (`ADSP-214xx`/`215xx`), Desktop CLAP/VST3 | `targets/<platform>/` + `TargetCapabilityProfile` |
-| **V2** | **Synthesis Paradigms** | PCM/ASRC, VA (PolyBLEP/BLAMP + SVF/ZDF/ADAA), FM/PM, Wavetable/Cycle Morph | Physical Modeling (Modal/Banded Waveguides), Granular, Hybrid DDSP-extracted presets | `crates/synth-engine-*` + `spec/engine-manifest.schema.json` |
-| **V3** | **FPGA Silicon & Board** | **AMD/Xilinx Artix-7 `XC7A50T-FGG484`** (`Colorlight i9+ v6.1`, 120 `DSP48E1`, 2.7 Mb BRAM) | **Lattice ECP5** (`iCESugar-Pro v1.3 + Dock` `LFE5U-25F/45F`), **Gowin** (`Tang Primer 25K` `GW5A-25`), generic Xilinx 7-Series, Intel/Altera Cyclone | `rtl/targets/<board>/` (`CERN-OHL-W-2.0`) |
-| **V4** | **FPGA Operating Mode** | Optional **Mode A** (Math Offload) or **Mode B** (Classic Hardware Emulation Slot) | Multi-board TDM backplane mixing Mode A + N× Mode B slots simultaneously | `spec/synth-fabric-csr.rdl` + `rtl/bridges/` |
+| **V1** | **Host Compute Tier** | `ESP32-P4 rev 1.3` (ESP-IDF) & `Motorola Moto G8 rav` (Snapdragon 665, ARM64 NEON) + `host-sim` | `STM32` (RTIC/Embassy), `Linux SBC` (Orange Pi RV2 / CIX / RK3588), `ADI SHARC+` (`ADSP-214xx`/`215xx`), Desktop CLAP/LV2/VST3 | `targets/<platform>/` + `TargetCapabilityProfile` |
+| **V2** | **Synthesis Paradigms & Engines** | Native Rust PCM/ASRC, VA (PolyBLEP/BLAMP + SVF/ZDF/ADAA), FM/PM, Wavetable/Cycle Morph; optional 64-bit `Gearmulator` bridge (`moto-g8-rav`) | Physical Modeling (Modal/Banded Waveguides), Granular, `Dexed`/`sst-*`/Mutable Instruments ports, `Zynthian`/LV2 plugin hosting, MAME `SWP30` | `crates/synth-engine-*`, `crates/bridge-*` + `spec/engine-manifest.schema.json` |
+| **V3** | **FPGA Silicon & Board** | **AMD/Xilinx Artix-7 `XC7A50T-FGG484`** (`Colorlight i9+ v6.1`, 120 `DSP48E1`, 2.7 Mb BRAM) | **Lattice ECP5** (`iCESugar-Pro v1.3 + Dock` `LFE5U-25F/45F`), **Gowin** (`Tang Primer 25K` `GW5A-25`), generic Xilinx 7-Series, Intel/Altera Cyclone | `rtl/targets/<board>/` (`GPL-3.0-or-later`) |
+| **V4** | **FPGA Operating Mode** | Optional **Mode A** (Math Offload) or **Mode B** (Classic Hardware Emulation Slot: `jotego/jt*`, `fx68k`, clean-room shells) | Multi-board TDM backplane mixing Mode A + N× Mode B FPGA slots + optional physical SHARC+ daughterboard | `spec/synth-fabric-csr.rdl` + `rtl/bridges/` |
 | **V5** | **Host $\leftrightarrow$ FPGA Transport** | SPI/QSPI (CSR control) + Multi-Slot TDM/I2S (audio) | AXI4-Lite + AXI4-Stream (SoC/Zynq), Gigabit Ethernet RGMII UDP (`XC7A50T` dual PHY) | `rtl/bridges/` + `driver-fpga-*` |
-| **V6** | **Audio DAC / ADC Codec** | External `PCM5102A` (DAC) & `PCM1808` (ADC) via Philips I2S; Android AAudio / Linux ALSA on `rav` | Multi-channel TDM codecs (`CS42448` / `AK4619`), SHARC SPORT audio | `targets/*/audio_io` + `hardware/` |
+| **V6** | **Audio DAC / ADC Codec** | External `PCM5102A` (DAC) & `PCM1808` (ADC) via Philips I2S; Android AAudio/Oboe or Linux ALSA on `rav` | Multi-channel TDM codecs (`CS42448` / `AK4619`), SHARC SPORT audio | `targets/*/audio_io` + `hardware/` |
 | **V7** | **FX & Spatial Output** | Stereo + Unilossless FDN + `4×` True-Peak Limiter + BS.1770-5 meter | NUPOLS partitioned convolution (`rtconv-simd`), HOA Ambisonics AllRAD, Binaural MagLS | `crates/synth-fx-spatial/` |
-| **V8** | **Control Plane & Neural Policy** | MIDI 1.0/2.0, MPE, Hardware/Web UI macros | Optional decoupled 100–500 Hz neural controller (`crates/synth-neural-ctrl`) on `rav`/SBC/Host | `spec/control-packet.proto` + SPSC ring |
+| **V8** | **Control Plane & Neural Policy** | MIDI 1.0/2.0, MPE, Hardware/Web UI macros (`zyncoder` GPIO encoder pattern) | Optional decoupled 100–500 Hz neural controller (`crates/synth-neural-ctrl`) on `rav`/SBC/Host | `spec/control-packet.proto` + SPSC ring |
 
 ---
 
 ## 2. Non-Negotiable Engineering Invariants
 
 ### I1. Modularity, Portability & Licensing Invariants
-* **I1.1 Zero OS/HAL in Layer 2:** `crates/synth-*` MUST compile with `#![no_std]` and `#![forbid(unsafe_code)]`, with zero direct OS, allocator, or hardware-register dependencies.
+* **I1.1 Zero OS/HAL in Layer 2:** `crates/synth-*` MUST compile with `#![no_std]` and `#![forbid(unsafe_code)]`, with zero direct OS, allocator, or hardware-register dependencies. C/C++ emulator/plugin bridges (`Gearmulator`, `LV2`, `MAME`) reside strictly in Layer 3 (`crates/bridge-*` / `targets/*`).
 * **I1.2 Zero Vendor Primitives in `rtl/core/`:** Files under `rtl/core/` MUST NOT instantiate `DSP48E1`, `RAMB36E1`, `MMCME2_ADV`, `MULT18X18D`, `ALU54B`, `EHXPLLL`, `MULT18X18`, `ALU54D`, `rPLL`, or `ALTPLL`.
 * **I1.3 Single Source of Truth:** Register maps live exclusively in `spec/synth-fabric-csr.rdl`; control/rig schemas live exclusively in `spec/`.
-* **I1.4 File-Size Budget:** Source files target **150–400 LOC**; exceeding **600–800 LOC** (excluding generated code/LUTs) blocks merge until decomposed.
-* **I1.5 Stratified License Purity (`LICENSING.md` / `REUSE.toml`):** `Apache-2.0` (`spec/`, `synth-contract`, `synth-core`, `driver-*`, `docs/`), `MPL-2.0` (`synth-resampler`, `synth-engine-*`, `synth-fx-spatial`, `synth-neural-ctrl`, `targets/`, `sim/cocotb`, `sim/oracles`), `CERN-OHL-W-2.0` (`hardware/`, `rtl/`, `sim/formal`). `Apache-2.0` crates MUST NOT depend on `MPL-2.0` crates; zero `GPL`/`AGPL` code copying.
+* **I1.4 File-Size Budget:** Authored source files target **150–400 LOC**; exceeding **600–800 LOC** (excluding generated code, static LUTs, or unmodified upstream submodules) blocks merge until decomposed.
+* **I1.5 Strong-Copyleft License Purity (`LICENSING.md` / `REUSE.toml` / `ADR-0009`):** Every file MUST carry an explicit SPDX header matching its tier: **`Apache-2.0`** (`spec/`, `docs/`, governance), **`GPL-3.0-or-later`** (`crates/`, `targets/`, `sim/`, `rtl/` — isolating `GPL-3.0-only` upstream modules with original headers intact), and **`CERN-OHL-S-2.0`** (`hardware/`). Non-commercial/source-available (`PolyForm Noncommercial 1.0.0`) and `GPL-2.0-only` code are strictly prohibited.
 
 ### I2. Synthesis Precision, Stability & Anti-Aliasing Invariants
 * **I2.1 Drift-Free Phase Accumulation:** Oscillators MUST use `u32` modular or `f64` phase accumulators (never raw `f32` accumulation) to preserve sub-cent pitch accuracy at low frequencies.
