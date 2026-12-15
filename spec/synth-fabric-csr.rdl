@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+// Authoritative SystemRDL 2.0 Control & Status Register (CSR) map for TesseraSyn FPGA Fabric.
+// Covers both Mode A (Optional Math Offload) and Mode B (Expandable Classic Synth Emulation Slots).
+
+addrmap tesserasyn_fabric_csr {
+    name = "TesseraSyn Dual-Mode FPGA Fabric CSR Map";
+    desc = "Single source of truth for SPI/QSPI/AXI-Lite control plane across Artix-7, ECP5, Gowin, and Cyclone targets.";
+    default regwidth = 32;
+    default accesswidth = 32;
+
+    reg {
+        name = "FABRIC_ID";
+        desc = "Magic identifier ('TSYN' = 0x5453594E) and CSR contract major/minor version.";
+        field { sw = r; hw = const; reset = 32'h5453594E; } MAGIC[31:0];
+    } FABRIC_ID @ 0x0000;
+
+    reg {
+        name = "SLOT_CAPS";
+        desc = "Hardware slot identity, operating mode, and silicon resource summary.";
+        field { sw = r; hw = w; } SLOT_ID[3:0];
+        field { sw = r; hw = w; desc = "0=None, 1=MathAccel, 2=ClassicSlot, 3=Hybrid"; } SLOT_MODE[5:4];
+        field { sw = r; hw = w; desc = "Bit0=FarrowASRC, Bit1=SVF_CSlow, Bit2=FM_CORDIC, Bit3=FDN, Bit4=ClassicCPU"; } CAP_BITMAP[15:8];
+        field { sw = r; hw = w; } TDM_CH_COUNT[23:16];
+        field { sw = r; hw = w; } CONTRACT_VER[31:24];
+    } SLOT_CAPS @ 0x0004;
+
+    reg {
+        name = "FABRIC_CTRL";
+        desc = "Global synchronous reset, audio wordclock lock enable, and mute-swap trigger.";
+        field { sw = rw; hw = r; reset = 1'b0; } CORE_ENABLE[0:0];
+        field { sw = rw; hw = r; reset = 1'b1; } OUTPUT_MUTE[1:1];
+        field { sw = rw; hw = r; reset = 1'b0; desc = "Self-clearing atomic double-buffer commit pulse"; } ATOMIC_COMMIT[2:2];
+        field { sw = rw; hw = r; reset = 1'b0; desc = "Enables TDM master wordclock generation on this slot"; } TDM_MASTER_EN[3:3];
+        field { sw = rw; hw = r; reset = 1'b0; } SOFT_RESET[31:31];
+    } FABRIC_CTRL @ 0x0008;
+
+    reg {
+        name = "FABRIC_STATUS";
+        desc = "PLL/MMCM lock, Gray CDC FIFO flags, saturation counter latch, and WCET overrun alarm.";
+        field { sw = r; hw = w; } PLL_LOCKED[0:0];
+        field { sw = r; hw = w; } TDM_SYNC_OK[1:1];
+        field { sw = r; hw = w; } CDC_FIFO_OVERFLOW[2:2];
+        field { sw = r; hw = w; } CDC_FIFO_UNDERFLOW[3:3];
+        field { sw = r; hw = w; } SATURATION_EVENT[4:4];
+        field { sw = r; hw = w; } DEADLINE_OVERRUN[5:5];
+    } FABRIC_STATUS @ 0x000C;
+
+    reg {
+        name = "TDM_ROUTING";
+        desc = "Assigns this FPGA slot's output channels onto the multi-FPGA TDM backplane.";
+        field { sw = rw; hw = r; reset = 8'd0; } TX_SLOT_OFFSET[7:0];
+        field { sw = rw; hw = r; reset = 8'd2; } TX_CHANNEL_COUNT[15:8];
+        field { sw = rw; hw = r; reset = 8'd0; } RX_SLOT_OFFSET[23:16];
+        field { sw = rw; hw = r; reset = 8'd0; } RX_CHANNEL_COUNT[31:24];
+    } TDM_ROUTING @ 0x0010;
+
+    regfile math_accel_bank {
+        name = "Mode A: Optional Math Accelerator Control Bank";
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } ACTIVE_VOICE_MASK[31:0];
+        } VOICE_MASK @ 0x00;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } PARAM_ADDR[15:0];
+            field { sw = rw; hw = r; reset = 32'd0; } ENGINE_OP_SEL[23:16];
+        } PARAM_INDEX @ 0x04;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } DATA_Q1_31[31:0];
+        } PARAM_DATA @ 0x08;
+    } MATH_ACCEL @ 0x0100;
+
+    regfile classic_slot_bank {
+        name = "Mode B: Classic Hardware Emulation Slot Control Bank";
+        desc = "Clean-room host interface for user-supplied runtime firmware/ROM loading and timestamped MIDI injection.";
+        reg {
+            field { sw = rw; hw = r; reset = 1'b0; } HOLD_IN_RESET[0:0];
+            field { sw = rw; hw = r; reset = 1'b0; } ROM_LOAD_MODE[1:1];
+            field { sw = r;  hw = w; } IMAGE_CRC32_VALID[2:2];
+        } CLASSIC_CTRL @ 0x00;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } BASE_ADDR[31:0];
+        } ROM_WINDOW_ADDR @ 0x04;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } WORD_DATA[31:0];
+        } ROM_WINDOW_DATA @ 0x08;
+
+        reg {
+            field { sw = rw; hw = r; reset = 32'd0; } MIDI_WORD[31:0];
+        } MIDI_TX_FIFO @ 0x0C;
+    } CLASSIC_SLOT @ 0x0200;
+};

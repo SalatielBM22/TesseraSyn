@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// Authoritative lock-free control-plane packet contract between non-RT producers
+// (MIDI 2.0/MPE parser, UI, 100-500 Hz neural controller) and the RT audio callback.
+
+syntax = "proto3";
+
+package tesserasyn.control.v1;
+
+enum ControlOrigin {
+  CONTROL_ORIGIN_UNSPECIFIED = 0;
+  CONTROL_ORIGIN_MIDI_MPE = 1;
+  CONTROL_ORIGIN_UI_MACRO = 2;
+  CONTROL_ORIGIN_NEURAL_POLICY = 3;
+  CONTROL_ORIGIN_HOST_AUTOMATION = 4;
+}
+
+enum FallbackAction {
+  FALLBACK_ACTION_HOLD_LAST_SAFE = 0;
+  FALLBACK_ACTION_SLEW_TO_ANALYTICAL_BASELINE = 1;
+  FALLBACK_ACTION_MUTE_SWAP_BYPASS = 2;
+}
+
+message NoteEvent {
+  uint32 part_index = 1;
+  uint32 voice_tag = 2;
+  uint32 midi_note = 3;
+  float pitch_offset_cents = 4;
+  float velocity_norm = 5;   // [0.0, 1.0]
+  bool is_note_on = 6;
+}
+
+message ParameterUpdate {
+  uint32 part_index = 1;
+  uint32 param_hash_id = 2;
+  float target_value = 3;
+  float max_slew_per_sample = 4; // Enforces energy passivity under rapid modulation
+}
+
+message SceneSwapCommand {
+  uint64 idempotency_seq = 1;
+  uint32 target_rig_slot = 2;
+  uint32 crossfade_samples = 3;
+}
+
+message ControlPacket {
+  uint64 sequence_id = 1;
+  uint64 target_sample_time = 2;
+  ControlOrigin origin = 3;
+  // Deadline overrun policy when origin == CONTROL_ORIGIN_NEURAL_POLICY
+  FallbackAction overrun_fallback = 4;
+
+  oneof payload {
+    NoteEvent note = 10;
+    ParameterUpdate param = 11;
+    SceneSwapCommand scene_swap = 12;
+  }
+}
