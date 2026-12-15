@@ -10,6 +10,7 @@ path = [
   "REUSE.toml",
   "NOTICE",
   ".gitignore",
+  ".github/**",
   "docs/**",
   "spec/**",
 ]
