@@ -4,23 +4,19 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-15
-* **References:** Engel et al. (*ICLR* 2020 — DDSP); Shan et al. (*ICASSP* 2022, `arXiv:2111.10003` — Differentiable Wavetable Synthesis); Caspe et al. (*ISMIR* 2022, `arXiv:2208.06169` — DDX7); DMSP (`arXiv:2407.05516`); DiffMoog (`arXiv:2401.12570`); DiffGFDN (`arXiv:2508.06686`); `OpenStrata` ADR-0005.
 
 ## Context
 
-Modern audio machine learning offers compelling tools for automatic patch matching, wavetable/modal parameter extraction, and expressive control, yet conflating neural inference with deterministic real-time DSP destroys WCET predictability, introduces aliasing/statistical error floors ($10^{-2}\text{–}10^{-5}$), and risks instability under rapid modulation.
+Modern sound design increasingly pairs classical DSP with differentiable optimization (DDSP) and neural parameter controllers. Conflating offline differentiable parameter fitting with real-time neural audio generation introduces unbounded latency, aliasing, statistical bias, and stability hazards on embedded/FPGA targets.
 
 ## Decision
 
-Enforce a non-negotiable three-paradigm separation:
+TesseraSyn enforces a strict three-way paradigm fence (`crates/synth-neural-ctrl/`):
 
-1. **Strict DDSP (Offline Analysis & Patch Extraction Only):** Differentiable operators (differentiable wavetables, DDX7 FM matching, DMSP modal fitting, differentiable FDN RIR matching) execute **offline** during sound design or preset creation to distill target recordings into compact, interpretable, deterministic TesseraSyn patches (`spec/performance-rig.schema.json`).
-2. **Neural Control of Deterministic DSP (Optional Decoupled Control Plane — `crates/synth-neural-ctrl`):** On capable targets (`Moto G8 rav`, Desktop, SBC), a lightweight learned policy may run on a **separate lower-rate control thread (100–500 Hz)** emitting bounded `ControlPacket` messages (`spec/control-packet.proto`) over a lock-free SPSC queue into the deterministic audio thread.
-   * Every parameter trajectory is subject to **slew-rate clamping** and **energy passivity** ($E_{n+1} \le E_n$) inside the DSP engine.
-   * On control-thread deadline overrun, the audio callback never waits — it executes the deterministic `FallbackAction` (`HOLD_LAST_SAFE` or `SLEW_TO_ANALYTICAL_BASELINE`).
-3. **Direct Neural Audio Synthesis (Out of Hard-RT Core):** End-to-end raw waveform/diffusion generators are explicitly excluded from TesseraSyn's hard-RT core (`crates/synth-core`, MCU, and FPGA paths).
+1. **Strict DDSP (Offline Analysis & Patch Fitting Only):** Differentiable oscillators, wavetable dictionaries (Shan et al., 2022, `arXiv:2111.10003`), differentiable FM (DDX7 — Caspe et al., 2022, `arXiv:2208.06169`), differentiable modal banks (`arXiv:2407.05516`), and differentiable FDNs (Dal Santo et al., 2024, `arXiv:2402.11216`; Mezza et al., 2024, `arXiv:2404.00082`) run strictly **offline** (host workstation / Python / Julia) to fit interpretable parameters exported as validated `spec/` presets.
+2. **Neural Control of Deterministic DSP (Optional Low-Rate Control Thread):** Lightweight policies predicting expressive performance trajectories (e.g., macro/timbre curves, physical excitation parameters) execute exclusively on a **decoupled control thread at `100–500 Hz`** on capable hosts (`Moto G8 rav`, Linux SBC, Desktop). Outputs pass through boundary clamping, slew-rate limiting (`max_slew_per_sec`), and lock-free SPSC `ControlPacket` rings (`spec/control-packet.proto`). On any deadline overrun, the audio callback seamlessly holds or reverts to a deterministic rule-based fallback (`neural_overrun_fallback = true`).
+3. **Direct Neural Audio Synthesis (Out of Hard-RT Core Scope):** Raw waveform/diffusion/flow-matching neural generators are excluded from Layer 2 deterministic callbacks and FPGA cores because they carry finite statistical error floors ($10^{-2}\text{–}10^{-5}$) and violate hard-RT WCET budgets.
 
-## Consequences
+## Falsifiability & Evaluation Requirement
 
-* **Falsifiability Before Complexity:** No neural controller is accepted unless it demonstrably outperforms deterministic A1 (manual DSP) and A2 (analytical/rule controller on the same DSP graph) baselines on leakage-free group splits and blind ITU-R BS.1534-3 (MUSHRA) evaluation.
-* Audio callbacks remain 100% deterministic even if neural inference stalls or is disabled.
+No neural controller is merged until deterministic baselines on the exact same DSP graph — **A0** (reference samples), **A1** (manual DSP patch), and **A2** (analytical/physical-rule controller) — satisfy passivity ($E_{n+1} \le E_n$), aliasing, and RT budgets, evaluated on strictly leakage-free instrument/geometry group splits and loudness-matched double-blind **ITU-R BS.1534-3 (MUSHRA)** listening tests.

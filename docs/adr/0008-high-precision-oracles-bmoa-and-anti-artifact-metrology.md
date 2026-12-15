@@ -1,29 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ADR-0008: High-Precision Oracles (`>128-Bit`), BMOA Attribution, and Anti-Artifact Metrology
+# ADR-0008: High-Precision Oracles, BMOA Attribution, and Anti-Artifact Metrology
 
 * **Status:** Accepted
 * **Date:** 2026-12-15
-* **References:** IEEE Std 754-2019; Muller et al. (*Handbook of Floating-Point Arithmetic*, 2018); Joldes, Muller & Popescu (*ACM TOMS*, 2017); AES17-2020; ITU-R BS.1770-5; EBU Tech 3341/3342; ABNT NBR 5891:2014; JCGM 100:2008 (GUM); Jiang et al. (`arXiv:2607.27270v1` `[Preprint]` — BMOA).
 
 ## Context
 
-Validating optimized SIMD or FPGA fixed-point DSP kernels against a same-precision `f64` reference only bounds the sum of two rounding errors, while informal speed benchmarks suffer from thermal drift, layout bias, and frequency scaling. Furthermore, compiler FMA contractions or SIMD reordering are frequently misdiagnosed as accuracy regressions without distinguishing baseline deviation from true reference error.
+Validating `f64` kernels against `f64` references only bounds the sum of two rounding errors, evaluating spectra on unquantized analytic tones conflates input quantization with algorithm error, and attributing SIMD differences from disassembly alone leads to false conclusions.
 
 ## Decision
 
-1. **Strict Quantized-Input Oracle Hierarchy:**
-   * `f32`, `Q1.31`, `Q1.15`, and FPGA fixed-point datapaths are validated against `f64` and `>128-bit` references, with **0 LSB** bit-exact parity required between RTL (`sim/cocotb`, Verilator) and the fixed-point golden model.
-   * `f64` and `Double64` kernels are validated **strictly against `>128-bit` oracles** (`mpmath` `mp.dps = 50` / 169-bit or Julia `BigFloat >= 256-bit`) evaluated on the **exact quantized IEEE 754 input samples $x_q$**, never unquantized ideal analytic signals.
-2. **BMOA (`<B, M, O>`) Numerical Attribution:**
-   * Separate **Baseline deviation** $D_s = d(y_c, y_s)$ from **Reference error** $E_i = d(y_i, r)$ via paired ablations across the 5 deterministic stress families (cancellation, large dynamic range, mixed magnitude, near-threshold, near-zero denominator).
-   * Treat disassembly (`llvm-objdump -d --demangle`) as corroborating evidence, never as sole causal proof, and keep numerical BMOA records strictly separate from performance profiling.
-3. **Normative Audio & Anti-Artifact Performance Metrology:**
-   * Audio tests use AES17-2020 prime tones (`997 Hz`), `-60 dBFS` dynamic-range/limit-cycle probes, `>= 10 s` silent decay tails (denormal check), `+6 dBFS` overload + `NaN`/`Inf` recovery, and ITU-R BS.1770-5 / EBU Tech 3341–3342 compliance (`<= 0.05 LU`, `<= 0.1 dBTP`).
-   * Performance claims require core-pinned single-process **Fisher-Yates interleaved A/A rounds** (`>= 31` publication / `>= 7` gate), BCa 95% bootstrap CIs (`WITHIN_AA_NOISE` check), and per-call tail latency (`>= 2,000` calls). Unmeasured predictions are labeled `[ANALYTICAL HYPOTHESIS]`.
-   * Published technical tables apply **ABNT NBR 5891:2014** half-to-even rounding and **JCGM GUM** uncertainty propagation while preserving unrounded raw CSVs.
-
-## Consequences
-
-* Prevents false claims of accuracy or speedup across SIMD, MCU, and FPGA backends.
-* Establishes reproducible, publication-grade metrology from day one.
+1. **Strict Oracle Separation & Quantized-Input Discipline:**
+   * `f32`, `Q1.23`, `Q1.31`, and `Q1.15` DSP kernels are validated against `f64` or `>128-bit` oracles.
+   * `f64` and `Double64` kernels (filter design, twiddles, K-weighting, Farrow prototype synthesis) are validated strictly against **`>128-bit` oracles** (`mpmath` `mp.dps = 50` / 169-bit or Julia `BigFloat >= 256-bit`) evaluated over the **exact quantized IEEE 754 input samples $x_q$**.
+   * Synthesizable RTL (`rtl/core/`) must achieve **0 LSB bit-exact parity** against a bit-accurate fixed-point golden model in Verilator/Cocotb, with that model's error budget certified against the `>128-bit` oracle.
+2. **BMOA (`<B, M, O>`) Numerical Attribution:** Separate **Baseline deviation** $D_s = d(y_c, y_s)$ from **Reference error** $E_i = d(y_i, r)$ across the five deterministic stress families (cancellation, large dynamic range, mixed magnitude, near-threshold, near-zero denominator). Treat disassembly as corroborating evidence only — never as causal proof of numerical error, and never conflate BMOA with speedup profiling.
+3. **Anti-Artifact Performance & Assembly Auditing:**
+   * Every speedup prediction prior to hardware runs is labeled `[ANALYTICAL HYPOTHESIS]`.
+   * Benchmarks execute single-process globally interleaved **Fisher-Yates rounds** (`>= 31` publication, `>= 7` CI gate) with an independent **A/A control** and BCa 95% bootstrap CI on core-pinned hardware (`taskset`), plus `>= 2,000–10,000` per-call tail latency samples.
+   * Loop-scoped `llvm-objdump -d --demangle` audits confirm `0` inner-loop panic edges (`lo <= addr <= hi`), `0` alloc calls, `0` scalar `libm` calls, `0` vector spills, `0` NEON `fneg`, `0` inner-loop `vzeroupper`, and bounded stack frames (`<= 1024 B` AArch64, `<= 2048 B` x86-64).
+4. **Normative Audio & Metrological Reporting:** Enforce **AES17-2020** (`997 Hz` prime tones, `-60 dBFS` notched dynamic range, 4-term Blackman–Harris window), **ITU-R BS.1770-5 / EBU Tech 3341–3342** (`<= 0.05 LU`, `<= 0.1 dBTP`, chunk-size determinism `1..4096`), `>= 10 s` silent decay tail + `-60 dBFS` limit-cycle checks, **ABNT NBR 5891:2014** round-half-to-even reporting, and **JCGM 100:2008 (GUM)** uncertainty propagation.

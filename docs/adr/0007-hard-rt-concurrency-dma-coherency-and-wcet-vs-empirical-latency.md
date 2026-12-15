@@ -1,25 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ADR-0007: Hard Real-Time Concurrency, DMA Cache Coherency, and WCET vs. Empirical Latency
+# ADR-0007: Hard Real-Time Concurrency, DMA Coherency, and WCET vs. Empirical Latency
 
 * **Status:** Accepted
 * **Date:** 2026-12-15
-* **References:** Buttazzo (*Hard Real-Time Computing Systems*, 2011); Baker (*Real-Time Systems*, 1991 — SRP); Wilhelm et al. (*ACM TECS*, 2008 — Static WCET); ARMv8-A / Cortex-M7 TRMs; Analog Devices SHARC+ Programming Reference.
 
 ## Context
 
-Audio synthesis dropouts (*xruns*), silent DMA buffer corruption, and stack overflows arise when embedded firmware mixes cooperative async executors with audio ISRs, treats `volatile` as inter-thread synchronization, ignores write-back D-Cache coherency, or mistakes empirical CPU percentiles for formal Worst-Case Execution Time (WCET) proofs.
+Workstation audio dropouts (xruns), silent DMA corruption on write-back D-Cache cores, and subtle memory-reordering races on weakly ordered ARM64/RISC-V CPUs are the primary failure modes of cross-platform embedded audio engines.
 
 ## Decision
 
-Mandate four hard real-time contracts across all targets (`targets/`):
-
-1. **Zero-Allocation, Lock-Free Audio Callbacks:** Audio callbacks and DMA ISRs prohibit heap allocation, blocking mutexes, syscalls, and unbounded loops (every nonlinear VA solver uses a fixed iteration cap `2–4`). Inter-thread communication uses strictly power-of-two **SPSC ring buffers** or double-buffers with explicit `Acquire`/`Release` atomic ordering (never `volatile` alone).
-2. **Interrupt & Executor Isolation:** On MCUs (`STM32`, `ESP32-P4`), audio DSP executes inside dedicated high-priority interrupt executors or RTIC Stack Resource Policy (SRP) tasks — never inside low-priority cooperative executors starved by Wi-Fi, USB, or UI rendering.
-3. **Explicit DMA & D-Cache Coherency:** On targets with write-back D-Cache (`ESP32-P4`, Cortex-M7, ARM64, SHARC+), place DMA ping-pong buffers in TCM/L1 SRAM or MPU non-cacheable regions, **or** align buffers strictly to full cache-line boundaries (`32 B` / `64 B`) and execute `Clean + DSB` before TX DMA and **pre- + post-DMA `Invalidate + DSB`** around RX DMA. On SHARC+, enforce distinct physical `DM`/`PM` L1 SRAM banks, restore `Lx = 0` at C ABI exits, and respect the 1-cycle `PEYEN` effect latency slot.
-4. **Honest WCET Accounting:** Hardware cycle histograms (`DWT->CYCCNT`, `mcycle`, `CNTVCT_EL0`, `EMUCLK`, `RDTSCP` reporting `p50/p95/p99/p99.9/max`) are documented strictly as **empirical latency distributions**, never as formal static WCET proofs. Static stack depth (`cargo-call-stack` / `-fstack-usage`) is audited separately against target SRAM ceilings.
-
-## Consequences
-
-* Eliminates silent cache-coherency bugs that pass in QEMU/host simulation and fail on physical silicon.
-* Guarantees bounded recovery behavior across all P0/P1 embedded and mobile targets.
+1. **Zero-Allocation, Zero-Lock Audio Callbacks:** Audio ISRs and callbacks (`ESP32-P4`, `Moto G8 rav`, `STM32`, `SHARC`) execute strictly with `no_alloc`, zero mutexes, zero syscalls, and fixed-iteration nonlinear solvers (`2–4` Newton–Raphson/Halley iterations max). All voice arenas, FDLs, and lookahead rings are pre-allocated in `prepare()`.
+2. **Lock-Free Control-to-Audio Synchronization:** Cross-thread / ISR-to-task communication uses power-of-two **SPSC ring buffers** or double-buffered **seqlocks** with explicit `Acquire`/`Release` atomic ordering. `volatile` is strictly restricted to typed MMIO register access paired with hardware barriers (`DSB`/`DMB`/`fence`) and is never used for inter-thread synchronization.
+3. **Non-Coherent DMA & Cache Coherency:**
+   * Place DMA ping-pong buffers in TCM / L1 SRAM or MPU-marked non-cacheable regions whenever silicon permits.
+   * Otherwise align every DMA buffer start and length to full cache-line boundaries (`32 B` Cortex-M7; `64 B` ARM64 `CTR_EL0.DminLine` / RISC-V `ESP32-P4` / SHARC+) to prevent false-sharing clobbering, executing `Clean + DSB` before TX DMA and **pre- + post-DMA `Invalidate + DSB`** for RX DMA.
+4. **RTOS & SHARC Target Rules:**
+   * On `STM32`, prefer **RTIC** (Stack Resource Policy priority ceiling — Baker, 1991) or a dedicated high-priority interrupt executor (never running DSP inside Embassy's cooperative executor alongside USB/network tasks); account for Cortex-M FPU lazy stacking (`FPCCR.LSPEN`).
+   * On `SHARC/SHARC+`, isolate delay state (`DM`) and filter coefficients (`PM`) in distinct physical L1 SRAM banks (`0` bank stalls), enforce 64-bit alignment for `PEx/PEy` SIMD, honor `MODE1.PEYEN` 1-cycle latency, and restore `Lx = 0` before returning to C ABI.
+5. **Honest WCET Accounting (Wilhelm et al., 2008):** Empirical cycle histograms (`p50`, `p95`, `p99`, `p99.9`, `max` via `DWT->CYCCNT`, `mcycle`, `CNTVCT_EL0`, `RDTSCP`, `EMUCLK`) are tracked as statistical runtime telemetry (`EMPIRICAL_PERCENTILES_ONLY`) and are **never** claimed as formal static Worst-Case Execution Time (`STATIC_WCET_PROVEN`) proofs without deterministic memory placement, bounded call-graph stack analysis, and static path verification.
