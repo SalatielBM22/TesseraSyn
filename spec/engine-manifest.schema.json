@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/SalatielBM22/TesseraSyn/spec/engine-manifest.schema.json",
-  "title": "TesseraSyn Plug-and-Play Synthesis Engine Manifest",
-  "description": "Machine-checkable registration contract for modular synthesis engines (PCM, VA, FM, Wavetable/Cycle, Physical Modeling, Granular, or Classic FPGA Emulation Slot).",
+  "$id": "https://tesserasyn.org/spec/v0/engine-manifest.schema.json",
+  "title": "TesseraSyn Plug-and-Play Engine Manifest",
+  "description": "Declarative contract for registering multi-paradigm synthesis and hardware-emulation engines into synth-core.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schemaVersion",
     "engineId",
     "paradigm",
-    "executionBackends",
-    "arithmeticContract",
-    "voiceBudget",
+    "arithmeticModel",
+    "offloadSupport",
+    "realtimeContract",
     "parameters"
   ],
   "properties": {
@@ -21,67 +21,101 @@
     },
     "engineId": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$"
+      "pattern": "^[a-z][a-z0-9_.-]{2,63}$",
+      "description": "Opaque machine identifier for the synthesis engine."
     },
     "paradigm": {
       "type": "string",
       "enum": [
-        "pcm_multisample",
-        "virtual_analog",
-        "fm_pm",
-        "wavetable_cycle_morph",
-        "physical_modal_waveguide",
-        "granular",
-        "classic_fpga_emulation"
+        "PCM_MULTISAMPLE",
+        "VIRTUAL_ANALOG",
+        "FM_PM",
+        "WAVETABLE_CYCLE",
+        "PHYSICAL_MODEL",
+        "GRANULAR",
+        "CLASSIC_FPGA_SLOT"
       ]
     },
-    "executionBackends": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": ["native_simd_f32", "native_simd_f64", "native_fixed_q131", "fpga_math_offload", "fpga_classic_slot"]
-      }
-    },
-    "arithmeticContract": {
+    "arithmeticModel": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["phaseAccumulatorType", "antiAliasingMethod", "passivityEnforced", "algorithmicLatencySamples"],
+      "required": ["audioSampleFormat", "phaseAccumulatorFormat", "coeffDesignFormat", "antiAliasingMethod"],
       "properties": {
-        "phaseAccumulatorType": {
+        "audioSampleFormat": {
           "type": "string",
-          "enum": ["u32_modular", "f64_normalized", "qm_n_fpga", "not_applicable"]
+          "enum": ["F32", "F64", "Q1_23", "Q1_31", "Q1_15"]
+        },
+        "phaseAccumulatorFormat": {
+          "type": "string",
+          "enum": ["U32_MODULAR", "U48_FIXED", "F64", "NOT_APPLICABLE"]
+        },
+        "coeffDesignFormat": {
+          "type": "string",
+          "enum": ["F64", "DOUBLE64", "ORACLE_128BIT_QUANTIZED"]
         },
         "antiAliasingMethod": {
           "type": "string",
-          "enum": ["polyblep_bspline3", "polyblamp", "adaa1", "adaa2", "polyphase_farrow_asrc", "mipmapped_wavetable", "oversampled_4x", "hardware_exact"]
-        },
-        "passivityEnforced": {
-          "type": "boolean"
-        },
-        "algorithmicLatencySamples": {
-          "type": "integer",
-          "minimum": 0
+          "enum": [
+            "POLYBLEP_BSPLINE3",
+            "POLYBLAMP",
+            "MINBLEP",
+            "ADAA1",
+            "ADAA2",
+            "STATEFUL_ADAA",
+            "POLYPHASE_MODIFIED_FARROW",
+            "TRANSPOSED_FARROW",
+            "MIPMAP_WAVETABLE",
+            "OVERSAMPLING_2X_TO_8X",
+            "CYCLE_ACCURATE_HARDWARE"
+          ]
         }
       }
     },
-    "voiceBudget": {
+    "offloadSupport": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maxPolyphonyPerInstance", "voiceStateBytes", "supportsSoaBatching"],
+      "required": ["canRunNativeCpu", "canOffloadToFpga", "requiresExternalUserRom"],
       "properties": {
-        "maxPolyphonyPerInstance": {
+        "canRunNativeCpu": {
+          "type": "boolean"
+        },
+        "canOffloadToFpga": {
+          "type": "boolean"
+        },
+        "requiresExternalUserRom": {
+          "type": "boolean",
+          "description": "True only for clean-room classic slots that load legally owned user firmware/ROMs at runtime."
+        },
+        "requiredFpgaPrimitives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["FARROW_ASRC", "CSLOW_SVF", "FM_CORDIC_BANK", "FDN_TANK", "MODAL_BANK", "CLASSIC_SHELL"]
+          }
+        }
+      }
+    },
+    "realtimeContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxPolyphonyPerPart", "algorithmicLatencySamples", "stateBytesPerVoice", "wcetStatus"],
+      "properties": {
+        "maxPolyphonyPerPart": {
           "type": "integer",
           "minimum": 1,
           "maximum": 256
         },
-        "voiceStateBytes": {
+        "algorithmicLatencySamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stateBytesPerVoice": {
           "type": "integer",
           "minimum": 16
         },
-        "supportsSoaBatching": {
-          "type": "boolean"
+        "wcetStatus": {
+          "type": "string",
+          "enum": ["ANALYTICAL_HYPOTHESIS", "EMPIRICAL_PERCENTILES_ONLY", "STATIC_WCET_PROVEN"]
         }
       }
     },
@@ -90,25 +124,32 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["paramId", "unit", "min", "max", "default", "slewRateMaxPerSec", "modulatableAtAudioRate"],
+        "required": ["paramId", "unit", "minValue", "maxValue", "defaultValue", "smoothingMode"],
         "properties": {
           "paramId": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{1,47}$"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "name": {
+            "type": "string"
           },
           "unit": {
             "type": "string",
-            "enum": ["hz", "cents", "db", "ms", "ratio", "normalized_0_1", "bipolar_1_1", "enum_index"]
+            "enum": ["HZ", "CENTS", "DB", "LINEAR_0_1", "SECONDS", "RATIO", "DISCRETE_INDEX"]
           },
-          "min": { "type": "number" },
-          "max": { "type": "number" },
-          "default": { "type": "number" },
-          "slewRateMaxPerSec": {
-            "type": "number",
-            "minimum": 0
+          "minValue": {
+            "type": "number"
           },
-          "modulatableAtAudioRate": {
-            "type": "boolean"
+          "maxValue": {
+            "type": "number"
+          },
+          "defaultValue": {
+            "type": "number"
+          },
+          "smoothingMode": {
+            "type": "string",
+            "enum": ["ONE_POLE_SLEW", "LINEAR_BLOCK_RAMP", "CROSSFADE_MUTE_SWAP", "STEP_ON_NOTE_ON"]
           }
         }
       }

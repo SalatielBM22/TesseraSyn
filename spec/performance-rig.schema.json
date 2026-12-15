@@ -1,18 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/SalatielBM22/TesseraSyn/spec/performance-rig.schema.json",
+  "$id": "https://tesserasyn.org/spec/v0/performance-rig.schema.json",
   "title": "TesseraSyn Multi-Part Performance Rig",
-  "description": "Workstation-class multi-part scene contract supporting 1-16 heterogeneous parts (native engines or classic FPGA slots), note/velocity zones, macro/Super-Knob morphing, and shared FX/spatial buses with atomic mute-swap transitions.",
+  "description": "Workstation scene graph supporting layered/split multi-paradigm parts, Super-Knob/XY macro morphing, shared FX/spatial bus, and idempotent mute-swap scene transitions.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schemaVersion",
     "rigId",
-    "transitionPolicy",
+    "idempotencyKey",
     "parts",
-    "macros",
-    "fxBuses",
-    "masterOutput"
+    "macroRouter",
+    "masterBus"
   ],
   "properties": {
     "schemaVersion": {
@@ -20,12 +19,13 @@
       "const": "0.1.0"
     },
     "rigId": {
-      "type": "string"
-    },
-    "transitionPolicy": {
       "type": "string",
-      "enum": ["atomic_mute_swap", "spectral_3bin_crossfade", "linear_equal_power_xfade"],
-      "description": "Click-free transition policy applied on scene or IR switch."
+      "minLength": 1
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 8,
+      "description": "Stable client-derived key ensuring repeated scene-load requests are idempotent and payload mismatches fail loudly."
     },
     "parts": {
       "type": "array",
@@ -34,81 +34,110 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["partIndex", "engineId", "midiChannel", "noteRange", "velocityRange", "preferredBackend", "gainDb", "pan"],
+        "required": ["partIndex", "engineId", "executionBinding", "noteRange", "velocityRange", "voiceBudget"],
         "properties": {
-          "partIndex": { "type": "integer", "minimum": 0, "maximum": 15 },
-          "engineId": { "type": "string" },
-          "midiChannel": { "type": "integer", "minimum": 0, "maximum": 16, "description": "0 = omni/MPE zone, 1..16 = channel" },
-          "noteRange": {
-            "type": "array",
-            "minItems": 2,
-            "maxItems": 2,
-            "items": { "type": "integer", "minimum": 0, "maximum": 127 }
-          },
-          "velocityRange": {
-            "type": "array",
-            "minItems": 2,
-            "maxItems": 2,
-            "items": { "type": "integer", "minimum": 1, "maximum": 127 }
-          },
-          "preferredBackend": {
-            "type": "string",
-            "enum": ["auto", "native_cpu", "fpga_math_offload", "fpga_classic_slot"]
-          },
-          "assignedFpgaSlotId": {
-            "type": ["integer", "null"],
+          "partIndex": {
+            "type": "integer",
             "minimum": 0,
             "maximum": 15
           },
-          "gainDb": { "type": "number", "minimum": -96.0, "maximum": 12.0 },
-          "pan": { "type": "number", "minimum": -1.0, "maximum": 1.0 }
-        }
-      }
-    },
-    "macros": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["macroId", "kind", "targets"],
-        "properties": {
-          "macroId": { "type": "string" },
-          "kind": { "type": "string", "enum": ["super_knob", "xy_morph", "neural_policy_lane"] },
-          "targets": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["partIndex", "paramId", "scale", "offset"],
-              "properties": {
-                "partIndex": { "type": "integer", "minimum": 0, "maximum": 15 },
-                "paramId": { "type": "string" },
-                "scale": { "type": "number" },
-                "offset": { "type": "number" }
-              }
+          "engineId": {
+            "type": "string"
+          },
+          "executionBinding": {
+            "type": "string",
+            "enum": ["AUTO", "FORCE_NATIVE_CPU", "PREFER_FPGA_ACCEL", "PIN_FPGA_CLASSIC_SLOT"]
+          },
+          "fpgaSlotId": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "maximum": 15,
+            "description": "Required when executionBinding is PIN_FPGA_CLASSIC_SLOT; null otherwise."
+          },
+          "noteRange": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["lowMidi", "highMidi"],
+            "properties": {
+              "lowMidi": { "type": "integer", "minimum": 0, "maximum": 127 },
+              "highMidi": { "type": "integer", "minimum": 0, "maximum": 127 }
             }
+          },
+          "velocityRange": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["lowVel", "highVel"],
+            "properties": {
+              "lowVel": { "type": "integer", "minimum": 1, "maximum": 127 },
+              "highVel": { "type": "integer", "minimum": 1, "maximum": 127 }
+            }
+          },
+          "voiceBudget": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "sendReverbDb": {
+            "type": "number",
+            "minimum": -96.0,
+            "maximum": 6.0
+          },
+          "sendConvolutionDb": {
+            "type": "number",
+            "minimum": -96.0,
+            "maximum": 6.0
           }
         }
       }
     },
-    "fxBuses": {
+    "macroRouter": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["reverbEngine", "convolutionMode", "spatialOutput"],
+      "required": ["superKnobValue", "xyMorph", "neuralControlEnabled"],
       "properties": {
-        "reverbEngine": { "type": "string", "enum": ["none", "fdn_unilossless_8", "fdn_unilossless_16", "fvn_tail", "hybrid_fdn_conv"] },
-        "convolutionMode": { "type": "string", "enum": ["none", "direct_fir", "upols", "nupols_wefers"] },
-        "spatialOutput": { "type": "string", "enum": ["stereo", "hoa_allrad", "binaural_magls"] }
+        "superKnobValue": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "xyMorph": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+            "y": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+          }
+        },
+        "neuralControlEnabled": {
+          "type": "boolean",
+          "description": "Enables decoupled 100-500 Hz control-thread neural policy with deterministic fallback on overrun."
+        }
       }
     },
-    "masterOutput": {
+    "masterBus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["truePeakCeilingDbtp", "enableAdaaSoftClipper", "loudnessMeterStandard"],
+      "required": ["reverbTopology", "spatialMode", "truePeakCeilingDbtp", "loudnessMeteringEnabled"],
       "properties": {
-        "truePeakCeilingDbtp": { "type": "number", "minimum": -6.0, "maximum": -0.3 },
-        "enableAdaaSoftClipper": { "type": "boolean" },
-        "loudnessMeterStandard": { "type": "string", "const": "ITU-R_BS1770-5" }
+        "reverbTopology": {
+          "type": "string",
+          "enum": ["UNILOSSLESS_FDN", "FILTERED_VELVET_NOISE", "NUPOLS_CONVOLUTION", "HYBRID_FDN_NUPOLS"]
+        },
+        "spatialMode": {
+          "type": "string",
+          "enum": ["STEREO", "HOA_ALLRAD", "BINAURAL_MAGLS"]
+        },
+        "truePeakCeilingDbtp": {
+          "type": "number",
+          "minimum": -6.0,
+          "maximum": -0.1,
+          "description": "Enforced by 4x polyphase lookahead true-peak limiter (0 overshoot invariant)."
+        },
+        "loudnessMeteringEnabled": {
+          "type": "boolean",
+          "description": "ITU-R BS.1770-5 / EBU R128 compliant loudness and true-peak metering."
+        }
       }
     }
   }

@@ -3,21 +3,20 @@
 # `spec/` — Authoritative Machine-Checkable Contracts `[WIP]`
 
 * **License:** `Apache-2.0` (`SPDX-License-Identifier: Apache-2.0`).
+* **Governance:** Single Source of Truth per boundary (see [`ADR-0002`](../docs/adr/0002-contract-first-plug-and-play-engine-abi-and-capability-routing.md) and [`docs/architecture/contracts-and-interfaces.md`](../docs/architecture/contracts-and-interfaces.md)).
 
-`spec/` is the **single source of truth** across all TesseraSyn boundaries (Rust core, host UI, embedded firmwares, neural control thread, and FPGA gateware). Handwritten duplicate register tables, mismatched JSON mocks, or undocumented wire layouts are forbidden.
+## Contract Artifacts
 
-## Canonical Artifacts
-
-| Artifact | Format | Boundary Governed |
+| File | Format | Boundary Governed |
 | :--- | :--- | :--- |
-| [`target-capability.schema.json`](target-capability.schema.json) | JSON Schema 2020-12 | Native CPU/SIMD/RAM profile vs. optional FPGA math accelerator and classic emulation slots |
-| [`engine-manifest.schema.json`](engine-manifest.schema.json) | JSON Schema 2020-12 | Plug-and-play synthesis engine registration, polyphony budget, parameter metadata, and offload hooks |
-| [`performance-rig.schema.json`](performance-rig.schema.json) | JSON Schema 2020-12 | Multi-part workstation scene (1–16 parts, splits, layers, Super Knob/XY macros, shared FX/spatial buses) |
-| [`control-packet.proto`](control-packet.proto) | Protocol Buffers v3 | Lock-free control-plane packets (MIDI 2.0/MPE, UI macros, 100–500 Hz neural control -> audio SPSC) |
-| [`synth-fabric-csr.rdl`](synth-fabric-csr.rdl) | SystemRDL 2.0 | FPGA Control & Status Registers (slot discovery, math offload descriptors, classic-slot ROM window, TDM map) |
+| [`target-capability.schema.json`](target-capability.schema.json) | JSON Schema (2020-12) | Host compute profile, native SIMD ISA, optional FPGA math offload capabilities, and enumerated multi-FPGA classic slots |
+| [`engine-manifest.schema.json`](engine-manifest.schema.json) | JSON Schema (2020-12) | Plug-and-play synthesis engine registration, arithmetic precision, anti-aliasing tier, and WCET metadata |
+| [`performance-rig.schema.json`](performance-rig.schema.json) | JSON Schema (2020-12) | Multi-part workstation scene (zones, layers, Super-Knob/XY macros, shared FX/spatial bus, atomic swap contract) |
+| [`control-packet.proto`](control-packet.proto) | Protocol Buffers v3 | Lock-free control-plane (`100–500 Hz` / MIDI 2.0 / MPE / neural policy) to hard-RT audio SPSC packet wire format |
+| [`synth-fabric-csr.rdl`](synth-fabric-csr.rdl) | Accellera SystemRDL 2.0 | FPGA Control & Status Registers for optional math offload and expandable multi-slot TDM classic synth shells |
 
-## Evolution Rules
+## Change Protocol
 
-1. **Contract Before Implementation:** Modify `spec/` first, review the diff, regenerate Rust/C/SystemVerilog headers, then update providers and consumers.
-2. **Additive Evolution (One-Version Rule):** Add optional fields or new enum values; never silently change field types, units, or CSR offsets.
-3. **Validate at Boundaries Only:** Untrusted external inputs (presets, MIDI, host RPC, SPI/UART frames) are parsed into validated strongly typed structs at system edges (*parse, don't validate*).
+1. Never edit Rust structs, C headers, or RTL register offsets first and retrofit `spec/` afterward.
+2. Prefer additive optional fields (One-Version Rule); document semantic invariants and nullability explicitly.
+3. All untrusted external payloads (JSON presets, MIDI/MPE streams, SPI/QSPI CSR reads, user-supplied ROM descriptors) are validated strictly at system edges ("parse, don't validate").

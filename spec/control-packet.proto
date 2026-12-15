@@ -1,57 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
-// Authoritative lock-free control-plane packet contract between non-RT producers
-// (MIDI 2.0/MPE parser, UI, 100-500 Hz neural controller) and the RT audio callback.
+// Authoritative lock-free control-plane packet contract (100-500 Hz control thread -> RT audio callback).
 
 syntax = "proto3";
 
-package tesserasyn.control.v1;
+package tesserasyn.control.v0;
 
-enum ControlOrigin {
-  CONTROL_ORIGIN_UNSPECIFIED = 0;
-  CONTROL_ORIGIN_MIDI_MPE = 1;
-  CONTROL_ORIGIN_UI_MACRO = 2;
-  CONTROL_ORIGIN_NEURAL_POLICY = 3;
-  CONTROL_ORIGIN_HOST_AUTOMATION = 4;
+enum ControlSource {
+  CONTROL_SOURCE_UNSPECIFIED = 0;
+  CONTROL_SOURCE_MIDI2_MPE = 1;
+  CONTROL_SOURCE_PANEL_MACRO = 2;
+  CONTROL_SOURCE_NEURAL_POLICY = 3;
+  CONTROL_SOURCE_DETERMINISTIC_FALLBACK = 4;
 }
 
-enum FallbackAction {
-  FALLBACK_ACTION_HOLD_LAST_SAFE = 0;
-  FALLBACK_ACTION_SLEW_TO_ANALYTICAL_BASELINE = 1;
-  FALLBACK_ACTION_MUTE_SWAP_BYPASS = 2;
-}
-
-message NoteEvent {
-  uint32 part_index = 1;
-  uint32 voice_tag = 2;
-  uint32 midi_note = 3;
-  float pitch_offset_cents = 4;
-  float velocity_norm = 5;   // [0.0, 1.0]
-  bool is_note_on = 6;
+enum TransitionPolicy {
+  TRANSITION_POLICY_UNSPECIFIED = 0;
+  TRANSITION_POLICY_SMOOTH_SLEW = 1;
+  TRANSITION_POLICY_MUTE_SWAP = 2;
+  TRANSITION_POLICY_NEXT_NOTE_ON = 3;
 }
 
 message ParameterUpdate {
-  uint32 part_index = 1;
-  uint32 param_hash_id = 2;
-  float target_value = 3;
-  float max_slew_per_sample = 4; // Enforces energy passivity under rapid modulation
+  uint32 part_index = 1;           // 0..15
+  uint32 param_id = 2;             // Engine-defined parameter ID from engine-manifest.schema.json
+  float target_value = 3;          // Finite IEEE 754 binary32 clamped at boundary
+  float max_slew_per_sec = 4;      // Mandatory rate bound for time-varying passivity
 }
 
-message SceneSwapCommand {
-  uint64 idempotency_seq = 1;
-  uint32 target_rig_slot = 2;
-  uint32 crossfade_samples = 3;
+message NoteExpressionEvent {
+  uint32 part_index = 1;
+  uint32 voice_tag = 2;            // Per-note MPE / MIDI 2.0 identifier
+  uint32 midi_note = 3;            // 0..127
+  float pitch_offset_cents = 4;    // High-resolution microtonal / pitch bend offset
+  float velocity_norm = 5;         // [0.0, 1.0]
+  float pressure_norm = 6;         // [0.0, 1.0]
+  float timbre_y_norm = 7;         // [0.0, 1.0] (CC74 / XY Y-axis)
+  bool gate_on = 8;
 }
 
 message ControlPacket {
-  uint64 sequence_id = 1;
-  uint64 target_sample_time = 2;
-  ControlOrigin origin = 3;
-  // Deadline overrun policy when origin == CONTROL_ORIGIN_NEURAL_POLICY
-  FallbackAction overrun_fallback = 4;
-
-  oneof payload {
-    NoteEvent note = 10;
-    ParameterUpdate param = 11;
-    SceneSwapCommand scene_swap = 12;
-  }
+  uint64 sequence_number = 1;      // Monotonic SPSC sequence counter
+  uint64 target_sample_frame = 2;  // Sample-accurate execution timestamp
+  ControlSource source = 3;
+  TransitionPolicy transition = 4;
+  bool neural_overrun_fallback = 5; // True if control thread missed deadline and fell back cleanly
+  repeated NoteExpressionEvent note_events = 6;
+  repeated ParameterUpdate param_updates = 7;
 }

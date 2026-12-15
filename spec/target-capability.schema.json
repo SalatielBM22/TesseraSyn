@@ -1,17 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/SalatielBM22/TesseraSyn/spec/target-capability.schema.json",
+  "$id": "https://tesserasyn.org/spec/v0/target-capability.schema.json",
   "title": "TesseraSyn Target Capability Profile",
-  "description": "Declares native compute/SIMD/RAM resources and attached optional FPGA fabric slots so synth-core routes math workloads transparently between native CPU execution and FPGA offload.",
+  "description": "Authoritative descriptor of host native compute, optional FPGA math offload, and expandable classic hardware emulation slots.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schemaVersion",
     "targetId",
-    "arch",
-    "audioClock",
+    "sampleRateHz",
+    "blockFrames",
     "nativeCompute",
-    "memoryBudget",
     "fpgaFabric"
   ],
   "properties": {
@@ -21,108 +20,76 @@
     },
     "targetId": {
       "type": "string",
-      "description": "Opaque stable target identifier (e.g. esp32p4-rev13, moto-g8-rav, host-sim)."
+      "minLength": 1,
+      "description": "Opaque target identifier (e.g., esp32p4-rev13, moto-g8-rav, host-sim)."
     },
-    "arch": {
-      "type": "string",
-      "enum": [
-        "aarch64-neon",
-        "x86_64-avx2",
-        "x86_64-avx512",
-        "rv32imafc-pie",
-        "arm-cortex-m",
-        "sharc-plus"
-      ]
+    "sampleRateHz": {
+      "type": "integer",
+      "enum": [44100, 48000, 88200, 96000, 192000]
     },
-    "audioClock": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["sampleRateHz", "blockFrames", "clockMaster"],
-      "properties": {
-        "sampleRateHz": {
-          "type": "integer",
-          "enum": [44100, 48000, 88200, 96000, 192000]
-        },
-        "blockFrames": {
-          "type": "integer",
-          "enum": [16, 32, 64, 128, 256, 512]
-        },
-        "clockMaster": {
-          "type": "string",
-          "enum": ["host_codec", "mcu_i2s_tdm", "fpga_mmcm_master", "external_wordclock"]
-        }
-      }
+    "blockFrames": {
+      "type": "integer",
+      "enum": [16, 32, 64, 128, 256, 512]
     },
     "nativeCompute": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["simdWidthLanesF32", "vectorRegisterCount", "hasHardwareFpu", "canRunNativeFullSuite", "supportsDecoupledNeuralControl"],
+      "required": ["isaFamily", "simdWidthBits", "ramBytes", "hasHardwareFpu", "executionTier"],
       "properties": {
-        "simdWidthLanesF32": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 16
+        "isaFamily": {
+          "type": "string",
+          "enum": ["AARCH64_NEON", "X86_64_AVX2", "X86_64_AVX512", "RV32IMAFC_PIE", "ARMV7EM_FPU", "SHARC_SIMD", "SCALAR_REF"]
         },
-        "vectorRegisterCount": {
+        "simdWidthBits": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 64
+          "enum": [32, 64, 128, 256, 512]
+        },
+        "vectorRegisters": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ramBytes": {
+          "type": "integer",
+          "minimum": 65536
         },
         "hasHardwareFpu": {
           "type": "boolean"
         },
-        "canRunNativeFullSuite": {
-          "type": "boolean",
-          "description": "When true (e.g. Moto G8 rav / desktop), FPGA math offload is strictly optional."
-        },
-        "supportsDecoupledNeuralControl": {
-          "type": "boolean",
-          "description": "True when a separate non-RT thread can run 100-500 Hz policy inference feeding the SPSC queue."
-        }
-      }
-    },
-    "memoryBudget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["rtSramBytes", "samplePoolBytes", "dmaCacheLineBytes"],
-      "properties": {
-        "rtSramBytes": {
-          "type": "integer",
-          "minimum": 32768
-        },
-        "samplePoolBytes": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "dmaCacheLineBytes": {
-          "type": "integer",
-          "enum": [0, 32, 64, 128]
+        "executionTier": {
+          "type": "string",
+          "enum": ["NATIVE_FULL", "HYBRID_OFFLOAD_PREFERRED", "CONTROLLER_ONLY"],
+          "description": "Controls whether engines run natively on CPU or prefer FPGA math offload when available."
         }
       }
     },
     "fpgaFabric": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "busTransport", "maxTdmChannels", "slots"],
+      "required": ["present", "transport", "tdmChannels", "slots"],
       "properties": {
-        "enabled": {
-          "type": "boolean"
+        "present": {
+          "type": "boolean",
+          "description": "False on pure-native targets (e.g., standalone Moto G8 rav or desktop)."
         },
-        "busTransport": {
+        "transport": {
           "type": "string",
-          "enum": ["none", "spi_csr_tdm", "qspi_csr_tdm", "axil_axi4s", "rgmii_udp_tdm"]
+          "enum": ["NONE", "SPI_TDM", "QSPI_TDM", "PCIE_AXI4S", "USB_BULK_MOCK"]
         },
-        "maxTdmChannels": {
+        "tdmChannels": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 128
+          "maximum": 64
+        },
+        "wordClockDomain": {
+          "type": "string",
+          "enum": ["INTERNAL_HOST", "FPGA_MASTER_PLL", "EXTERNAL_WORDCLOCK"]
         },
         "slots": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["slotId", "siliconFamily", "mode", "tdmChannelOffset", "tdmChannelCount"],
+            "required": ["slotId", "siliconFamily", "role", "dspSlices", "bramKbits"],
             "properties": {
               "slotId": {
                 "type": "integer",
@@ -131,26 +98,25 @@
               },
               "siliconFamily": {
                 "type": "string",
-                "enum": ["xc7a50t", "ecp5_lfe5u25f", "ecp5_lfe5u45f", "gw5a_25k", "cyclone_v"]
+                "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V", "SIM_VERILATOR"]
               },
-              "mode": {
+              "role": {
                 "type": "string",
-                "enum": ["math_accelerator", "classic_emulation", "hybrid_split"]
+                "enum": ["UNASSIGNED", "MATH_ACCEL", "CLASSIC_EMULATION_SLOT"]
               },
-              "tdmChannelOffset": {
+              "dspSlices": {
                 "type": "integer",
                 "minimum": 0
               },
-              "tdmChannelCount": {
+              "bramKbits": {
                 "type": "integer",
-                "minimum": 2,
-                "maximum": 32
+                "minimum": 0
               },
-              "offloadPrimitives": {
+              "mathPrimitives": {
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["asrc_farrow", "va_svf_cslow", "fm_cordic", "fdn_tank", "fir_conv"]
+                  "enum": ["FARROW_ASRC", "CSLOW_SVF", "FM_CORDIC_BANK", "FDN_TANK", "MODAL_BANK"]
                 }
               }
             }

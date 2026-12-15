@@ -1,94 +1,74 @@
 // SPDX-License-Identifier: Apache-2.0
-// Authoritative SystemRDL 2.0 Control & Status Register (CSR) map for TesseraSyn FPGA Fabric.
-// Covers both Mode A (Optional Math Offload) and Mode B (Expandable Classic Synth Emulation Slots).
+// Accellera SystemRDL 2.0 authoritative CSR map for TesseraSyn FPGA Fabric.
+// Covers both optional mathematical offload (MATH_ACCEL) and expandable classic hardware slots (CLASSIC_SLOT).
 
 addrmap tesserasyn_fabric_csr {
-    name = "TesseraSyn Dual-Mode FPGA Fabric CSR Map";
-    desc = "Single source of truth for SPI/QSPI/AXI-Lite control plane across Artix-7, ECP5, Gowin, and Cyclone targets.";
+    name = "TesseraSyn FPGA Fabric CSR Map";
+    desc = "Vendor-neutral control and status register interface shared by XC7A50T, ECP5, GW5A, and Cyclone adapters.";
+
     default regwidth = 32;
-    default accesswidth = 32;
+    default sw = rw;
+    default hw = r;
 
     reg {
-        name = "FABRIC_ID";
-        desc = "Magic identifier ('TSYN' = 0x5453594E) and CSR contract major/minor version.";
-        field { sw = r; hw = const; reset = 32'h5453594E; } MAGIC[31:0];
+        name = "Fabric Magic & Schema Version";
+        field { sw = r; hw = na; reset = 16'h5453; } MAGIC[31:16]; // "TS"
+        field { sw = r; hw = na; reset = 8'h00; } MAJOR[15:8];
+        field { sw = r; hw = na; reset = 8'h01; } MINOR[7:0];
     } FABRIC_ID @ 0x0000;
 
     reg {
-        name = "SLOT_CAPS";
-        desc = "Hardware slot identity, operating mode, and silicon resource summary.";
+        name = "Slot Identity & Silicon Capabilities";
         field { sw = r; hw = w; } SLOT_ID[3:0];
-        field { sw = r; hw = w; desc = "0=None, 1=MathAccel, 2=ClassicSlot, 3=Hybrid"; } SLOT_MODE[5:4];
-        field { sw = r; hw = w; desc = "Bit0=FarrowASRC, Bit1=SVF_CSlow, Bit2=FM_CORDIC, Bit3=FDN, Bit4=ClassicCPU"; } CAP_BITMAP[15:8];
-        field { sw = r; hw = w; } TDM_CH_COUNT[23:16];
-        field { sw = r; hw = w; } CONTRACT_VER[31:24];
+        field { sw = r; hw = w; } MODE_ACTIVE[5:4];   // 0=IDLE, 1=MATH_ACCEL, 2=CLASSIC_SLOT
+        field { sw = r; hw = w; } HAS_FARROW[8:8];
+        field { sw = r; hw = w; } HAS_CSLOW_SVF[9:9];
+        field { sw = r; hw = w; } HAS_FM_CORDIC[10:10];
+        field { sw = r; hw = w; } HAS_FDN_TANK[11:11];
+        field { sw = r; hw = w; } HAS_CLASSIC_SHELL[12:12];
+        field { sw = r; hw = w; } PLL_LOCKED[31:31];
     } SLOT_CAPS @ 0x0004;
 
     reg {
-        name = "FABRIC_CTRL";
-        desc = "Global synchronous reset, audio wordclock lock enable, and mute-swap trigger.";
-        field { sw = rw; hw = r; reset = 1'b0; } CORE_ENABLE[0:0];
-        field { sw = rw; hw = r; reset = 1'b1; } OUTPUT_MUTE[1:1];
-        field { sw = rw; hw = r; reset = 1'b0; desc = "Self-clearing atomic double-buffer commit pulse"; } ATOMIC_COMMIT[2:2];
-        field { sw = rw; hw = r; reset = 1'b0; desc = "Enables TDM master wordclock generation on this slot"; } TDM_MASTER_EN[3:3];
-        field { sw = rw; hw = r; reset = 1'b0; } SOFT_RESET[31:31];
-    } FABRIC_CTRL @ 0x0008;
+        name = "Global Audio & TDM Routing Control";
+        field { sw = rw; hw = r; reset = 1'b0; } ENABLE_AUDIO[0:0];
+        field { sw = rw; hw = r; reset = 1'b1; } MUTE_OUTPUT[1:1];
+        field { sw = rw; hw = r; reset = 4'h0; } TDM_TX_BASE_CH[7:4];
+        field { sw = rw; hw = r; reset = 4'h0; } TDM_RX_BASE_CH[11:8];
+        field { sw = rw; hw = r; reset = 2'h0; } FS_CODE[13:12]; // 0=48k, 1=44.1k, 2=96k, 3=192k
+        field { sw = rw; hw = r; reset = 1'b0; } SOFT_RESET_AUDIO_DOMAIN[31:31];
+    } AUDIO_CTRL @ 0x0008;
 
     reg {
-        name = "FABRIC_STATUS";
-        desc = "PLL/MMCM lock, Gray CDC FIFO flags, saturation counter latch, and WCET overrun alarm.";
-        field { sw = r; hw = w; } PLL_LOCKED[0:0];
-        field { sw = r; hw = w; } TDM_SYNC_OK[1:1];
-        field { sw = r; hw = w; } CDC_FIFO_OVERFLOW[2:2];
-        field { sw = r; hw = w; } CDC_FIFO_UNDERFLOW[3:3];
-        field { sw = r; hw = w; } SATURATION_EVENT[4:4];
-        field { sw = r; hw = w; } DEADLINE_OVERRUN[5:5];
-    } FABRIC_STATUS @ 0x000C;
+        name = "Real-Time Telemetry & Saturation Counters";
+        field { sw = r; hw = w; } SATURATION_EVENTS[15:0];
+        field { sw = r; hw = w; } CDC_FIFO_UNDERRUN[23:16];
+        field { sw = r; hw = w; } CDC_FIFO_OVERRUN[31:24];
+    } RT_TELEMETRY @ 0x000C;
 
     reg {
-        name = "TDM_ROUTING";
-        desc = "Assigns this FPGA slot's output channels onto the multi-FPGA TDM backplane.";
-        field { sw = rw; hw = r; reset = 8'd0; } TX_SLOT_OFFSET[7:0];
-        field { sw = rw; hw = r; reset = 8'd2; } TX_CHANNEL_COUNT[15:8];
-        field { sw = rw; hw = r; reset = 8'd0; } RX_SLOT_OFFSET[23:16];
-        field { sw = rw; hw = r; reset = 8'd0; } RX_CHANNEL_COUNT[31:24];
-    } TDM_ROUTING @ 0x0010;
+        name = "Classic Slot User-ROM Window Control";
+        desc = "Controls clean-room runtime loading of legally user-supplied firmware/wave-ROM into external SDRAM/PSRAM.";
+        field { sw = rw; hw = r; reset = 1'b0; } ROM_LOAD_ARM[0:0];
+        field { sw = r;  hw = w; } ROM_READY[1:1];
+        field { sw = rw; hw = r; reset = 1'b0; } CLASSIC_CORE_HOLD_RESET[2:2];
+        field { sw = rw; hw = r; reset = 1'b0; } MIDI_TIMESTAMP_SYNC[3:3];
+    } CLASSIC_SLOT_CTRL @ 0x0010;
 
-    regfile math_accel_bank {
-        name = "Mode A: Optional Math Accelerator Control Bank";
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } ACTIVE_VOICE_MASK[31:0];
-        } VOICE_MASK @ 0x00;
+    reg {
+        name = "Classic Slot User-ROM Base Address";
+        field { sw = rw; hw = r; reset = 32'h0; } BASE_ADDR[31:0];
+    } CLASSIC_ROM_BASE @ 0x0014;
 
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } PARAM_ADDR[15:0];
-            field { sw = rw; hw = r; reset = 32'd0; } ENGINE_OP_SEL[23:16];
-        } PARAM_INDEX @ 0x04;
+    reg {
+        name = "Classic Slot User-ROM Length (Bytes)";
+        field { sw = rw; hw = r; reset = 32'h0; } LENGTH_BYTES[31:0];
+    } CLASSIC_ROM_LEN @ 0x0018;
 
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } DATA_Q1_31[31:0];
-        } PARAM_DATA @ 0x08;
-    } MATH_ACCEL @ 0x0100;
-
-    regfile classic_slot_bank {
-        name = "Mode B: Classic Hardware Emulation Slot Control Bank";
-        desc = "Clean-room host interface for user-supplied runtime firmware/ROM loading and timestamped MIDI injection.";
-        reg {
-            field { sw = rw; hw = r; reset = 1'b0; } HOLD_IN_RESET[0:0];
-            field { sw = rw; hw = r; reset = 1'b0; } ROM_LOAD_MODE[1:1];
-            field { sw = r;  hw = w; } IMAGE_CRC32_VALID[2:2];
-        } CLASSIC_CTRL @ 0x00;
-
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } BASE_ADDR[31:0];
-        } ROM_WINDOW_ADDR @ 0x04;
-
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } WORD_DATA[31:0];
-        } ROM_WINDOW_DATA @ 0x08;
-
-        reg {
-            field { sw = rw; hw = r; reset = 32'd0; } MIDI_WORD[31:0];
-        } MIDI_TX_FIFO @ 0x0C;
-    } CLASSIC_SLOT @ 0x0200;
+    reg {
+        name = "Math Accel Parameter Bank Double-Buffer Commit";
+        desc = "Atomic bank flip synchronized to next audio frame boundary to prevent torn coefficient updates.";
+        field { sw = rw; hw = r; reset = 1'b0; } COMMIT_NEXT_FRAME[0:0];
+        field { sw = r;  hw = w; } ACTIVE_BANK_ID[1:1];
+    } ACCEL_BANK_CTRL @ 0x0020;
 };
