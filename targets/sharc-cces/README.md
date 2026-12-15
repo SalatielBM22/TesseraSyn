@@ -1,8 +1,10 @@
-<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `targets/sharc-cces/` — Phase P1 Super Harvard SHARC+ DSP Target `[WIP]`
 
 * **Hardware:** Analog Devices ADSP-214xx / ADSP-215xx (SHARC / SHARC+, CCES toolchain).
+* **License:** `GPL-3.0-or-later`.
+* **Role:** Both a standalone dedicated DSP target and an optional **physical SHARC+ TDM daughterboard** attached to TesseraSyn's multi-slot backplane (providing real-time SHARC compute where software JIT emulation of modern SHARC+ chips is slower than real time).
 * **Microarchitectural Invariants:**
   * Place delay/state (`DM`) and filter/wavetable coefficients (`PM`) in **distinct physical L1 SRAM banks** (`0` bank-conflict stalls).
   * Enforce 64-bit even-word alignment for PEx/PEy SIMD, respect the **1-cycle `PEYEN` effect latency slot**, and restore **`Lx = 0`** on every assembly-to-C ABI return.

@@ -1,9 +1,9 @@
-<!-- SPDX-License-Identifier: CERN-OHL-W-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `rtl/targets/lattice_icesugar_pro_v1_3_dock/` — Phase P1 Lattice ECP5 Target `[WIP]`
 
 * **Board:** Muse Lab iCESugar-Pro v1.3 + Ext-Board (`Lattice LFE5U-25F-6BG256C` / `LFE5U-45F`).
-* **License:** `CERN-OHL-W-2.0`.
+* **License:** `GPL-3.0-or-later` (`REUSE.toml`, `ADR-0009`).
 
 ## Hardware Notes
 

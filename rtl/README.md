@@ -1,8 +1,9 @@
-<!-- SPDX-License-Identifier: CERN-OHL-W-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `rtl/` — Multi-Vendor Synthesizable SystemVerilog Gateware `[WIP]`
 
-* **License:** `CERN-OHL-W-2.0` (CERN Open Hardware Licence Version 2 — Weakly Reciprocal; see `LICENSING.md` / `REUSE.toml`).
+* **License:** `GPL-3.0-or-later` (`SPDX-License-Identifier: GPL-3.0-or-later`; see `LICENSING.md` / `REUSE.toml` / `ADR-0009`).
+* **Third-Party Cores:** Upstream GPL-3.0/LGPL-2.1 Verilog cores (e.g., `jotego/jt12`, `jt51`, `jtopl`, `ijor/fx68k`, `J-Core`) live in `rtl/third_party/` with upstream copyright and license headers intact, wired cleanly into `rtl/core/classic_shell/`.
 
 ## Layering Invariants
 

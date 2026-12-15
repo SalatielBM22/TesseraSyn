@@ -1,9 +1,9 @@
-<!-- SPDX-License-Identifier: CERN-OHL-W-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `rtl/targets/gowin_tang_primer_25k/` — Phase P1 Gowin Target `[WIP]`
 
 * **Board:** Sipeed Tang Primer 25K (`Gowin GW5A-LV25MG121`).
-* **License:** `CERN-OHL-W-2.0`.
+* **License:** `GPL-3.0-or-later` (`REUSE.toml`, `ADR-0009`).
 
 ## Hardware Notes
 

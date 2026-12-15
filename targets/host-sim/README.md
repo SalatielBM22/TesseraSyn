@@ -1,8 +1,8 @@
-<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `targets/host-sim/` — Phase P0 Deterministic Host Simulation & Benchmark Harness `[WIP]`
 
-* **License:** `MPL-2.0`.
+* **License:** `GPL-3.0-or-later`.
 * **Role:** Headless, bit-reproducible offline rendering CLI and verification runner executing identical `crates/synth-*` code against:
   * Automated JSON Schema / Protobuf / SystemRDL contract tests (`spec/`).
   * `>128-bit` quantized-input oracle sweeps (`sim/oracles/`) and BMOA (`<B, M, O>`) 5-family stress suites.

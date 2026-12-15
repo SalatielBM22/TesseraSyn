@@ -1,8 +1,8 @@
-<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # `sim/` — Layer 5 Verification, Formal Proofs & `>128-Bit` Oracles `[WIP]`
 
-* **Licenses:** `sim/cocotb/` and `sim/oracles/` under **`MPL-2.0`**; `sim/formal/` under **`CERN-OHL-W-2.0`** (`REUSE.toml`).
+* **License:** `GPL-3.0-or-later` (`sim/cocotb/`, `sim/oracles/`, `sim/formal/`; see `REUSE.toml` / `ADR-0009`).
 
 ## Planned Subdirectories
 
